@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrickCast</title>
+<style>
+  :root { color-scheme: light dark; --back: #fafaf8; --text: #17191e; --quiet: #555b67; --line: #dddeda; --card: #f1f1ee; --accent: #7a5200; --on-accent: #fff; --bad: #a3260f; --amber: #ffb224; --ink: #1a1200; }
+  @media (prefers-color-scheme: dark) { :root { --back: #0f1115; --text: #f3f1ec; --quiet: #aeb2bd; --line: #2a303b; --card: #1a1e26; --accent: #ffb224; --on-accent: #1a1200; --bad: #ff9d8a; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--back); color: var(--text); font: 400 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 620px; margin: 0 auto; padding: 18px 24px 40px; }
+  header, .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { font-size: 21px; margin: 0; font-weight: 600; }
+  h2 { font-size: 16px; margin: 0; font-weight: 600; }
+  h3 { font-size: 24px; line-height: 1.2; margin: 2px 0 4px; font-weight: 600; overflow-wrap: anywhere; }
+  p { margin: 0; }
+  .quiet { color: var(--quiet); }
+  .bar { margin-top: 26px; min-height: 40px; }
+  button { font: inherit; font-weight: 600; min-height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid transparent; cursor: pointer; background: none; color: var(--accent); }
+  button.main { background: var(--accent); color: var(--on-accent); }
+  button.second { background: var(--card); color: var(--text); border-color: var(--line); }
+  button:hover:not(:disabled) { filter: brightness(1.08); text-decoration: underline; text-underline-offset: 3px; }
+  button.main:hover:not(:disabled) { text-decoration: none; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { border-bottom: 1px solid var(--line); }
+  .row { display: block; width: 100%; text-align: left; padding: 11px 10px; margin: 0 -10px; width: calc(100% + 20px); border-radius: 8px; color: inherit; font-weight: 400; }
+  .row b { display: block; font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row:hover:not(:disabled) { background: var(--card); text-decoration: none; }
+  .card { margin-top: 16px; padding: 20px; border-radius: 14px; background: var(--card); }
+  .card.live { background: var(--amber); color: var(--ink); --accent: var(--ink); --on-accent: var(--amber); }
+  .card .buttons { display: flex; gap: 10px; margin-top: 16px; }
+  .card.live .second { background: none; border-color: var(--ink); color: var(--ink); }
+  .big { font: 600 20px/1.3 Consolas, ui-monospace, monospace; user-select: all; overflow-wrap: anywhere; }
+  .code { font: 600 36px/1.2 Consolas, ui-monospace, monospace; letter-spacing: .14em; }
+  .card label { display: block; margin-top: 14px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin: 8px 0 0; height: 24px; }
+  .times { display: flex; justify-content: space-between; font-size: 13px; }
+  .error { display: flex; align-items: center; gap: 8px; color: var(--bad); padding: 10px 6px 10px 18px; }
+  .error p { flex: 1; }
+  dialog { border: 1px solid var(--line); border-radius: 14px; padding: 24px; width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px); background: var(--back); color: var(--text); }
+  dialog::backdrop { background: rgb(0 0 0 / .5); }
+  dialog h2 { font-size: 19px; }
+  dialog .stack { display: grid; gap: 10px; margin-top: 18px; }
+  dialog .stack button { min-height: 46px; }
+  .field { display: block; margin-top: 16px; }
+  .field input { display: block; width: 100%; margin-top: 6px; font: inherit; font-size: 17px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--quiet); background: var(--back); color: inherit; }
+  .end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+  .choice { display: flex; gap: 14px; margin-top: 14px; }
+  .setting { display: flex; gap: 14px; align-items: flex-start; padding: 11px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .setting input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+  .setting b { display: block; font-weight: 600; }
+  progress { width: 100%; height: 5px; margin-top: 14px; accent-color: var(--accent); }
+  [hidden] { display: none !important; }
+</style>
+<main>
+  <header><h1>TrickCast</h1><button id="openSettings">Settings</button></header>
+  <section id="error" class="card error" role="alert" hidden><p></p><button data-do="dismiss">Dismiss</button></section>
+  <section id="now" class="card" aria-live="polite" hidden>
+    <p id="nowLabel"></p>
+    <h3 id="nowName"></h3>
+    <div id="nowBrowser" hidden>
+      <p id="address" class="big"></p>
+      <p style="margin-top:12px">Then type this code</p>
+      <p id="browserCode" class="code"></p>
+      <p id="viewers"></p>
+    </div>
+    <p id="nowMedia"></p>
+    <p id="nowPicture"></p>
+    <p id="nowNote"></p>
+    <progress id="nowWait"></progress>
+    <div id="seek" hidden><input type="range" id="position" min="0" step="1" aria-label="Position"><div class="times"><span id="at"></span><span id="length"></span></div></div>
+    <label id="volumeBox">TV volume<input type="range" id="volume" min="0" max="1" step="0.02" value="0.5"></label>
+    <div class="buttons"><button class="main" id="stop" data-do="stop">Stop</button><button class="second" id="pause">Pause</button></div>
+  </section>
+  <div class="bar"><h2>Screens nearby</h2><button id="search">Search again</button></div>
+  <p id="none" class="quiet"></p>
+  <ul id="devices"></ul>
+  <div class="bar"><h2>Other ways</h2></div>
+  <ul>
+    <li><button class="row" id="browser"><b>Any web browser</b><span class="quiet">Fire TV, consoles, tablets: open an address and type a code. Picture only.</span></button></li>
+    <li><button class="row" id="add"><b>Add by IP address</b><span class="quiet">For a TV that does not show up</span></button></li>
+  </ul>
+</main>
+
+<dialog id="device" aria-labelledby="deviceName">
+  <h2 id="deviceName"></h2><p id="deviceDetail" class="quiet"></p>
+  <div class="stack">
+    <button class="main" id="mirror">Mirror this computer's screen</button>
+    <button class="second" id="file">Play a video, photo or song</button>
+  </div>
+  <form id="linkForm"><label class="field">Or a direct link to a video file<input id="link" type="url" placeholder="https://" autocomplete="off"></label>
+    <div class="end"><button type="button" class="close">Cancel</button><button class="second" id="playLink">Play link</button></div></form>
+  <div class="end" id="deviceEnd"><button class="close">Cancel</button></div>
+</dialog>
+<dialog id="code" aria-labelledby="codeTitle">
+  <form id="codeForm"><h2 id="codeTitle"></h2><p id="codeHelp" class="quiet"></p>
+    <label class="field"><span id="codeLabel"></span><input id="codeText" autocomplete="off"></label>
+    <div class="end"><button type="button" id="codeCancel">Cancel</button><button class="main">Connect</button></div></form>
+</dialog>
+<dialog id="addBox" aria-labelledby="addTitle">
+  <form id="addForm"><h2 id="addTitle">Add by IP address</h2><p class="quiet">The TV shows its address in its network settings.</p>
+    <label class="field">Address<input id="ip" required pattern="\s*\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?\s*" title="Four numbers with dots, like 192.168.1.50" placeholder="192.168.1.50" autocomplete="off"></label>
+    <div class="choice"><label><input type="radio" name="kind" value="cast" checked> Chromecast</label><label><input type="radio" name="kind" value="airplay"> AirPlay</label></div>
+    <div class="end"><button type="button" class="close">Cancel</button><button class="main">Continue</button></div></form>
+</dialog>
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <h2 id="settingsTitle">Settings</h2><p class="quiet">Changes apply the next time you connect.</p>
+  <label class="setting"><input type="checkbox" name="fullHd"><span><b>Full HD picture</b><span class="quiet">1080p. Turn off for 720p on weak Wi-Fi or an older computer.</span></span></label>
+  <label class="setting"><input type="checkbox" name="sound"><span><b>Send sound</b><span class="quiet">It also keeps playing on this computer.</span></span></label>
+  <label class="setting"><input type="checkbox" name="smooth"><span><b>Smoother motion</b><span class="quiet">60 frames a second. Needs a fast computer.</span></span></label>
+  <label class="setting"><input type="checkbox" name="sharpCast"><span><b>Sharper Chromecast picture</b><span class="quiet">Sends H.264. Turn off if the TV stays black.</span></span></label>
+  <label class="setting"><input type="checkbox" name="olderSound"><span><b>Other Apple TV sound</b><span class="quiet">Try this if an Apple TV shows the picture but plays no sound.</span></span></label>
+  <p style="margin-top:12px"><button class="second" id="forget">Forget AirPlay pairings</button></p>
+  <p class="quiet" style="margin-top:14px;font-size:13px">Free software under the GPL; AirPlay support comes from the doubletake project.</p>
+  <div class="end"><button class="main close">Done</button></div>
+</dialog>
+<script>
+const $ = id => document.getElementById(id);
+const token = location.hash.slice(1), labels = { cast: 'Chromecast', airplay: 'AirPlay', browser: 'Browser' };
+let state = {}, chosen = null, searchedAt = Date.now(), seeking = false;
+const send = (what, more = {}) => fetch('/do?t=' + token, { method: 'POST', body: JSON.stringify({ do: what, ...more }) }).catch(() => {});
+const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, r = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`; };
+const put = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; e.hidden = !text; };
+
+function draw() {
+  const s = state, live = s.phase === 'live', busy = s.phase !== 'idle', web = s.device && s.device.kind === 'browser', mirroring = !s.media;
+  $('error').hidden = !s.error; $('error').firstElementChild.textContent = s.error;
+  $('now').hidden = !busy; $('now').classList.toggle('live', live);
+  if (busy) {
+    put('nowLabel', !live ? 'Connecting to' : web ? 'Open this on the other screen' : mirroring ? "This computer's screen is on" : 'Playing on');
+    put('nowName', web ? '' : s.device.name);
+    $('nowBrowser').hidden = !s.address; put('address', s.address); put('browserCode', s.browserCode);
+    put('viewers', s.viewers === 0 ? 'Nobody is watching yet' : s.viewers === 1 ? '1 screen is watching' : s.viewers + ' screens are watching');
+    put('nowMedia', s.media); put('nowNote', s.note);
+    put('nowPicture', live && mirroring && !web ? [s.picture, s.sound ? 'with sound' : 'no sound'].filter(Boolean).join(', ') : '');
+    $('nowWait').hidden = live; $('stop').textContent = live ? 'Stop' : 'Cancel';
+    $('volumeBox').hidden = !live || web; $('pause').hidden = !live || mirroring;
+    $('pause').textContent = s.playback === 'PAUSED' ? 'Play' : 'Pause';
+    $('seek').hidden = !(live && !mirroring && s.duration > 0);
+    if (!seeking) { $('position').max = s.duration || 1; $('position').value = s.position; put('at', clock(s.position)); }
+    put('length', clock(s.duration || 0));
+  }
+  const looking = Date.now() - searchedAt < 8000;
+  $('none').hidden = s.devices.length > 0;
+  $('none').textContent = looking ? 'Looking for Chromecast, Apple TV and AirPlay screens…' : 'Nothing found yet. Check that the TV is on and on the same network as this computer. If Windows asked about the firewall, allow TrickCast on private networks.';
+  const drawn = JSON.stringify(s.devices);
+  if ($('devices').dataset.drawn !== drawn) {
+    $('devices').dataset.drawn = drawn;
+    $('devices').replaceChildren(...s.devices.map(d => {
+      const row = document.createElement('button'), name = document.createElement('b'), detail = document.createElement('span'), item = document.createElement('li');
+      row.className = 'row'; name.textContent = d.name; detail.className = 'quiet';
+      detail.textContent = [labels[d.kind], d.model].filter(Boolean).join(' · ');
+      row.append(name, detail); row.onclick = () => choose(d); item.append(row); return item;
+    }));
+  }
+  if (s.codeNeeded && !$('code').open) {
+    const pin = s.codeNeeded === 'pin';
+    $('codeTitle').textContent = pin ? `Type the code on ${s.device.name}` : `Password for ${s.device.name}`;
+    $('codeHelp').textContent = pin ? 'You only need to do this once for this TV.' : 'This is the AirPlay password set on the TV.';
+    $('codeLabel').textContent = pin ? 'Code' : 'Password';
+    $('codeText').type = pin ? 'text' : 'password'; $('codeText').inputMode = pin ? 'numeric' : 'text'; $('codeText').value = '';
+    $('code').showModal();
+  } else if (!s.codeNeeded && $('code').open) $('code').close();
+  for (const box of document.querySelectorAll('#settings input')) box.checked = s.settings[box.name];
+  $('forget').disabled = s.forgotten; $('forget').textContent = s.forgotten ? 'AirPlay pairings forgotten' : 'Forget AirPlay pairings';
+}
+function choose(d) {
+  chosen = d; const cast = d.kind === 'cast';
+  $('deviceName').textContent = d.name; $('deviceDetail').textContent = `${labels[d.kind]}, ${d.host}`;
+  $('file').hidden = $('linkForm').hidden = !cast; $('deviceEnd').hidden = cast; $('link').value = '';
+  $('device').showModal();
+}
+document.querySelectorAll('.close').forEach(b => b.onclick = () => b.closest('dialog').close());
+document.querySelectorAll('[data-do]').forEach(b => b.onclick = () => send(b.dataset.do));
+$('mirror').onclick = () => { $('device').close(); send('mirror', { device: chosen }); };
+$('file').onclick = () => { $('device').close(); send('file', { device: chosen }); };
+$('linkForm').onsubmit = e => { e.preventDefault(); if (!$('link').value) return; $('device').close(); send('link', { device: chosen, text: $('link').value }); };
+$('browser').onclick = () => send('mirror', { device: { kind: 'browser', name: 'Any web browser' } });
+$('add').onclick = () => $('addBox').showModal();
+$('addForm').onsubmit = e => {
+  e.preventDefault();
+  const [host, port] = $('ip').value.trim().split(':'), kind = e.target.elements.kind.value;
+  $('addBox').close(); choose({ kind, name: host, host, port: +port || (kind === 'cast' ? 8009 : 7000), id: '', model: '' });
+};
+$('codeForm').onsubmit = e => { e.preventDefault(); if ($('codeText').value.trim()) { $('code').close(); state.codeNeeded = ''; send('code', { text: $('codeText').value }); } };
+const giveUp = () => { $('code').close(); state.codeNeeded = ''; send('code', { text: '' }); };
+$('codeCancel').onclick = giveUp; $('code').oncancel = e => { e.preventDefault(); giveUp(); };
+$('search').onclick = () => { searchedAt = Date.now(); send('search'); };
+$('openSettings').onclick = () => $('settings').showModal();
+$('settings').onchange = () => { const next = {}; for (const box of document.querySelectorAll('#settings input')) next[box.name] = box.checked; send('settings', { settings: next }); };
+$('forget').onclick = () => send('forget');
+$('volume').onchange = e => send('volume', { number: +e.target.value });
+$('pause').onclick = () => send(state.playback === 'PAUSED' ? 'resume' : 'pause');
+$('position').oninput = e => { seeking = true; put('at', clock(+e.target.value)); };
+$('position').onchange = e => { seeking = false; send('seek', { number: +e.target.value }); };
+const events = new EventSource('/state?t=' + token);
+events.onmessage = e => { state = JSON.parse(e.data); draw(); };
+events.onerror = () => { $('none').hidden = false; $('none').textContent = 'TrickCast has closed. Open it again to carry on.'; };
+</script>
+</html>

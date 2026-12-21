@@ -1,4 +1,4 @@
-name: Build APK
+name: Build
 
 on:
   push:
@@ -24,7 +24,7 @@ jobs:
         working-directory: engine
         run: |
           go vet -tags no_gstreamer ./trickcast ./internal/gcast ./internal/browser
-          go test -tags no_gstreamer ./internal/gcast ./internal/browser ./trickcast ./internal/airplay
+          go test -tags no_gstreamer ./internal/gcast ./internal/browser ./trickcast ./internal/desktop ./internal/airplay
           go build -tags no_gstreamer -o /tmp/receiver ./cmd/doubletake-test-receiver
       - name: Build the engine for Android
         run: tools/build_engine.sh
@@ -71,6 +71,70 @@ jobs:
         with:
           tag_name: latest
           name: TrickCast (latest build)
-          body: Built from ${{ github.sha }}. Open TrickCast.apk on the phone to install it.
+          body: Built from ${{ github.sha }}. Android - open TrickCast.apk on the phone to install it. Windows - run TrickCast.exe; nothing to install.
           make_latest: true
           files: dist/TrickCast.apk
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      CGO_ENABLED: '1'
+      CC: gcc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: engine/go.mod, cache-dependency-path: engine/go.sum }
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libvpx mingw-w64-ucrt-x86_64-opus
+      - name: Use its compiler
+        shell: pwsh
+        run: Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'ucrt64\bin' >> $env:GITHUB_PATH
+      - name: Turn on Windows' own H.264 encoder, which servers leave out
+        shell: powershell
+        run: |
+          if (-not (Test-Path "$env:WINDIR\System32\mfh264enc.dll")) { Install-WindowsFeature Server-Media-Foundation | Out-Null }
+      - name: Build TrickCast.exe
+        working-directory: engine
+        run: |
+          (cd cmd/trickcast-desktop && windres trickcast.rc -O coff -o resource_windows_amd64.syso)
+          go vet -tags no_gstreamer ./cmd/trickcast-desktop ./internal/desktop
+          go build -trimpath -tags no_gstreamer -ldflags "-s -w -H windowsgui" -o ../TrickCast.exe ./cmd/trickcast-desktop
+          go build -tags no_gstreamer -o ../receiver.exe ./cmd/doubletake-test-receiver
+          echo "It needs:"; objdump -p ../TrickCast.exe | grep 'DLL Name' | sort
+          if objdump -p ../TrickCast.exe | grep -iE 'DLL Name: (lib|zlib)'; then echo "it needs a library that Windows does not have"; exit 1; fi
+      - name: Capture this computer's screen and sound
+        working-directory: engine
+        env: { SHOW_FRAME: '1' }
+        run: go test -tags no_gstreamer -count=1 -v ./internal/desktop
+      - name: Mirror this computer to a simulated TV
+        run: python tools/windows_test.py TrickCast.exe receiver.exe
+      - name: Open the window
+        shell: powershell
+        run: |
+          $app = Start-Process .\TrickCast.exe -PassThru
+          Start-Sleep 12
+          if ($app.HasExited) { throw 'TrickCast closed by itself' }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+          $memory = New-Object System.IO.MemoryStream
+          $picture.Save($memory, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          Write-Output ("SHOT windows.png " + [Convert]::ToBase64String($memory.ToArray()))
+          Stop-Process $app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: TrickCast-windows, path: TrickCast.exe, if-no-files-found: ignore }
+      - name: Publish the latest build
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          files: TrickCast.exe

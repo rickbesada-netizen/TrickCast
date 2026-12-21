@@ -78,3 +78,13 @@ func SetSenderName(name string) { senderName = name }
 func usesControlPortAudio(info *ReceiverInfo) bool {
 	return info != nil && strings.EqualFold(info.Model, "AppleTV6,2")
 }
+
+// IsH264Key reports whether an Annex B access unit holds an IDR picture.
+func IsH264Key(data []byte) bool {
+	for _, nal := range splitAnnexBAccessUnit(data) {
+		if raw := stripStartCode(nal); len(raw) > 0 && raw[0]&0x1f == 5 {
+			return true
+		}
+	}
+	return false
+}

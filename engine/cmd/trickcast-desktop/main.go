@@ -1,0 +1,121 @@
+// trickcast-desktop is TrickCast for Windows: it shows this computer's screen on
+// Chromecast, Apple TV and AirPlay TVs, or in a browser. Its window is a page it
+// serves to this computer only.
+package main
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+//go:embed window.html
+var window []byte
+
+// How long after the window closes the app does too, casting or not.
+const closeAfter = 5 * time.Second
+
+func main() {
+	folder := dataFolder()
+	if file, err := os.Create(filepath.Join(folder, "log.txt")); err == nil {
+		log.SetOutput(file)
+	}
+	raw := make([]byte, 16)
+	if _, err := rand.Read(raw); err != nil {
+		log.Fatal(err)
+	}
+	token := hex.EncodeToString(raw)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		tellUser("TrickCast could not start: " + err.Error())
+		return
+	}
+	host := listener.Addr().String()
+	a := newApp(folder)
+	quit := make(chan struct{}, 1)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
+		_, _ = w.Write(window)
+	})
+	mux.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-store")
+		changed, leave := a.watch()
+		defer leave()
+		flush := http.NewResponseController(w)
+		for {
+			text, _ := json.Marshal(a.snapshot())
+			if _, err := fmt.Fprintf(w, "data: %s\n\n", text); err != nil || flush.Flush() != nil {
+				return
+			}
+			select {
+			case <-changed:
+			case <-time.After(2 * time.Second): // also how a closed window is noticed
+			case <-r.Context().Done():
+				return
+			}
+		}
+	})
+	mux.HandleFunc("POST /do", func(w http.ResponseWriter, r *http.Request) {
+		var c command
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&c); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		a.do(c)
+	})
+	server := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		given := r.URL.Query().Get("t")
+		// The token keeps other programs and web pages out; the host check stops DNS tricks.
+		if r.Host != host || r.URL.Path != "/" && subtle.ConstantTimeCompare([]byte(given), []byte(token)) != 1 {
+			http.Error(w, "not allowed", http.StatusForbidden)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})}
+	go func() { _ = server.Serve(listener) }()
+	go a.discover()
+
+	address := "http://" + host + "/#" + token
+	if os.Getenv("TRICKCAST_NO_WINDOW") != "" {
+		fmt.Println(address)
+	} else if err := openWindow(address, filepath.Join(folder, "window")); err != nil {
+		tellUser("TrickCast could not open its window: " + err.Error())
+		return
+	}
+	go func() {
+		opened := time.Now()
+		for range time.Tick(time.Second) {
+			alone := a.aloneFor()
+			if alone > closeAfter && (a.everWatched() || time.Since(opened) > 90*time.Second) {
+				quit <- struct{}{}
+				return
+			}
+		}
+	}()
+	<-quit
+	a.stopAndWait()
+}
+
+func dataFolder() string {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		base = os.TempDir()
+	}
+	folder := filepath.Join(base, "TrickCast")
+	_ = os.MkdirAll(folder, 0o700)
+	return folder
+}

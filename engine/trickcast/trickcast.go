@@ -239,6 +239,22 @@ func PlayFile(fd int, size int64, localIP, host string, port int, contentType, t
 	return s
 }
 
+// PlayPath is PlayFile for a computer, where files have names.
+func PlayPath(path, localIP, host string, port int, contentType, title string, l Listener) (*Session, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	server, err := serveFile(file, 0, contentType)
+	if err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	s := newSession(l)
+	s.play(server.url(localIP), host, port, contentType, title, server.close)
+	return s, nil
+}
+
 // PlayLink plays a direct link to a video, song or picture on a Cast device.
 func PlayLink(link, host string, port int, contentType, title string, l Listener) *Session {
 	s := newSession(l)
