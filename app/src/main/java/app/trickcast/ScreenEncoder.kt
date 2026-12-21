@@ -1,0 +1,138 @@
+package app.trickcast
+
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
+import android.media.MediaFormat
+import android.media.projection.MediaProjection
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import app.trickcast.engine.trickcast.Trickcast
+import java.io.IOException
+
+/** Encodes the phone's screen, fitted into a width x height picture, and hands over each frame. */
+class ScreenEncoder(
+    projection: MediaProjection,
+    codecName: String,
+    width: Int,
+    height: Int,
+    fps: Int,
+    kbps: Int,
+    private val onFrame: (data: ByteArray, kind: Long, ageMicros: Long) -> Unit,
+    private val onFailure: (String) -> Unit,
+) {
+    private val thread = HandlerThread("screen-encoder").apply { start() }
+    private val codec: MediaCodec
+    private val display: VirtualDisplay
+    @Volatile private var released = false
+
+    init {
+        val mime = mimeOf(codecName)
+        codec = try {
+            open(mime, width, height, fps, kbps)
+        } catch (e: Exception) {
+            thread.quitSafely()
+            throw IOException("This phone cannot encode ${width}x$height $codecName video", e)
+        }
+        val surface = codec.createInputSurface()
+        codec.start()
+        display = projection.createVirtualDisplay(
+            "TrickCast", width, height, 320, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null,
+        ) ?: throw IOException("Android did not share the screen")
+    }
+
+    private val callback get() = object : MediaCodec.Callback() {
+        override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = Unit
+        override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) = Unit
+
+        override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
+            if (released) return
+            runCatching {
+                val buffer = codec.getOutputBuffer(index)
+                if (buffer != null && info.size > 0) {
+                    val data = ByteArray(info.size)
+                    buffer.position(info.offset)
+                    buffer.get(data)
+                    val kind = when {
+                        info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0 -> Trickcast.Config
+                        info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0 -> Trickcast.Key
+                        else -> Trickcast.Delta
+                    }
+                    onFrame(data, kind, System.nanoTime() / 1000 - info.presentationTimeUs)
+                }
+                codec.releaseOutputBuffer(index, false)
+            }
+        }
+
+        override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
+            if (!released) onFailure("The phone's video encoder stopped (${e.diagnosticInfo}).")
+        }
+    }
+
+    /** Asks for real-time settings first, and drops the ones this phone's encoder refuses. */
+    private fun open(mime: String, width: Int, height: Int, fps: Int, kbps: Int): MediaCodec {
+        var failure: Exception? = null
+        for (level in 0..2) {
+            val format = MediaFormat.createVideoFormat(mime, width, height).apply {
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                setInteger(MediaFormat.KEY_BIT_RATE, kbps * 1000)
+                setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 3)
+                // A still screen makes no frames; the TV wants some all the same.
+                setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000)
+                if (level < 2) {
+                    setInteger(MediaFormat.KEY_PRIORITY, 0)
+                    setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
+                    if (Build.VERSION.SDK_INT >= 29) setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())
+                    if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+                }
+                if (level < 1 && mime == MediaFormat.MIMETYPE_VIDEO_AVC) {
+                    // Baseline has no reordered frames, which would add delay.
+                    setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
+                    setInteger(MediaFormat.KEY_LEVEL, if (fps > 30) MediaCodecInfo.CodecProfileLevel.AVCLevel42 else MediaCodecInfo.CodecProfileLevel.AVCLevel4)
+                }
+            }
+            val codec = MediaCodec.createEncoderByType(mime)
+            try {
+                codec.setCallback(callback, Handler(thread.looper))
+                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                return codec
+            } catch (e: Exception) {
+                codec.release()
+                failure = e
+            }
+        }
+        throw failure!!
+    }
+
+    fun requestKeyframe() = set(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
+    fun setBitrate(kbps: Int) = set(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, kbps * 1000)
+
+    private fun set(key: String, value: Int) {
+        if (!released) runCatching { codec.setParameters(Bundle().apply { putInt(key, value) }) }
+    }
+
+    fun release() {
+        if (released) return
+        released = true
+        runCatching { display.release() }
+        runCatching { codec.stop() }
+        runCatching { codec.release() }
+        thread.quitSafely()
+    }
+
+    companion object {
+        private fun mimeOf(name: String) =
+            if (name == "vp8") MediaFormat.MIMETYPE_VIDEO_VP8 else MediaFormat.MIMETYPE_VIDEO_AVC
+
+        /** A chip encodes this format, so 1080p is no strain. */
+        fun isFast(name: String): Boolean = Build.VERSION.SDK_INT >= 29 &&
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+                info.isEncoder && info.isHardwareAccelerated && info.supportedTypes.any { it.equals(mimeOf(name), true) }
+            }
+    }
+}

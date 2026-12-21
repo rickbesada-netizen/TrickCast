@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.TrickCast" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0F1115</item>
+    </style>
+</resources>

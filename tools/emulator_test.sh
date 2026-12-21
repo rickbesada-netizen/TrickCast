@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Runs the phone tests against a simulated AirPlay TV on this computer.
+set -uo pipefail
+/tmp/receiver -listen 0.0.0.0:7000 -profile modern -auth pin -code 1234 -decode=false -name "Test TV" > receiver.log 2>&1 &
+tv=$!
+adb logcat -c
+./gradlew --no-daemon connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+result=$?
+adb logcat -d > logcat.txt
+adb pull /sdcard/Android/data/app.trickcast/files/Pictures screenshots || true
+kill -INT $tv; wait $tv
+grep "final stats" receiver.log
+grep -Eq 'video_decrypted=[1-9][0-9]+ ' receiver.log || { echo "no video reached the TV"; exit 1; }
+grep -q 'video_crypto_errors=0' receiver.log || { echo "the TV could not decrypt the video"; exit 1; }
+exit $result

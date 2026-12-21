@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+app/libs/
+screenshots/
+receiver.log
+logcat.txt
+.idea/
+*.iml

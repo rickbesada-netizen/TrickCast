@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrickCast</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; background: #0f1115; color: #f3f1ec; font: 400 22px/1.45 system-ui, sans-serif; overflow: hidden; }
+  main { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 0 8vw; }
+  h1 { font-size: 44px; line-height: 1.15; margin: 0 0 12px; font-weight: 650; }
+  p { margin: 0 0 32px; color: #aeb2bd; max-width: 34em; }
+  form { display: flex; flex-wrap: wrap; gap: 14px; }
+  input { font: 600 40px/1 ui-monospace, monospace; letter-spacing: .22em; width: 7.4em; padding: 16px 20px; color: inherit; background: #1a1e26; border: 2px solid #444b5a; border-radius: 10px; }
+  button { font: 600 24px/1 system-ui, sans-serif; padding: 0 30px; min-height: 76px; border: 0; border-radius: 10px; background: #ffb224; color: #1a1200; cursor: pointer; }
+  input:focus-visible, button:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+  #note { min-height: 1.5em; margin: 20px 0 0; color: #ff9d8a; }
+  video { position: fixed; inset: 0; width: 100%; height: 100%; background: #000; object-fit: contain; }
+  [hidden] { display: none !important; }
+</style>
+<main id="gate">
+  <h1>Show a phone here</h1>
+  <p>Type the 6-digit code from the TrickCast app on the phone.</p>
+  <form id="form">
+    <input id="code" inputmode="numeric" autocomplete="off" maxlength="6" aria-label="6-digit code" autofocus>
+    <button>Show screen</button>
+  </form>
+  <p id="note" role="status"></p>
+</main>
+<video id="screen" muted autoplay playsinline hidden></video>
+<script>
+var gate = document.getElementById('gate'), note = document.getElementById('note'), video = document.getElementById('screen');
+var token = '';
+document.getElementById('form').addEventListener('submit', function (event) {
+  event.preventDefault();
+  note.textContent = '';
+  var ask = new XMLHttpRequest();
+  ask.open('POST', '/code');
+  ask.onload = function () {
+    if (ask.status === 200) { token = ask.responseText; watch(); } else { note.textContent = ask.responseText; }
+  };
+  ask.onerror = function () { note.textContent = 'The phone did not answer. Is TrickCast still sharing?'; };
+  ask.send(document.getElementById('code').value);
+});
+video.addEventListener('click', function () {
+  var full = video.requestFullscreen || video.webkitRequestFullscreen;
+  if (full) full.call(video);
+});
+function leave(text) { video.hidden = true; gate.hidden = false; note.textContent = text; }
+function watch() {
+  if (!window.MediaSource) { leave('This browser cannot play live video.'); return; }
+  var socket = new WebSocket('ws://' + location.host + '/live?t=' + token);
+  var source = null, buffer = null, queue = [], failed = '';
+  socket.binaryType = 'arraybuffer';
+  note.textContent = 'Waiting for the picture…';
+  function feed() {
+    if (!buffer || buffer.updating || !queue.length) return;
+    try { buffer.appendBuffer(queue.shift()); } catch (error) { failed = 'The picture stopped. Enter the code again.'; socket.close(); }
+  }
+  function tidy() {
+    var ranges = video.buffered;
+    if (ranges.length) {
+      var end = ranges.end(ranges.length - 1), start = ranges.start(0);
+      if (video.currentTime < start || end - video.currentTime > 0.6) video.currentTime = Math.max(start, end - 0.08);
+      if (end - start > 20 && !buffer.updating) { buffer.remove(0, end - 8); return; }
+    }
+    if (video.paused) { var playing = video.play(); if (playing) playing.catch(function () {}); }
+    feed();
+  }
+  function open(mime) {
+    if (source) return;
+    if (!MediaSource.isTypeSupported(mime)) { failed = 'This browser cannot play the phone\'s video format.'; socket.close(); return; }
+    source = new MediaSource();
+    video.src = URL.createObjectURL(source);
+    source.addEventListener('sourceopen', function () {
+      if (buffer) return;
+      buffer = source.addSourceBuffer(mime);
+      buffer.addEventListener('updateend', tidy);
+      feed();
+    });
+    gate.hidden = true; video.hidden = false; note.textContent = '';
+  }
+  socket.onmessage = function (event) {
+    if (typeof event.data === 'string') { open(event.data); return; }
+    queue.push(event.data); feed();
+  };
+  socket.onclose = function () { leave(failed || 'The phone stopped sharing.'); };
+}
+</script>
+</html>
