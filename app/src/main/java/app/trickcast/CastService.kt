@@ -172,13 +172,25 @@ class CastService : Service() {
             }
         }
 
-        override fun onAudioWanted(format: String) = ui {
+        override fun onAudioWanted(format: String) = ui { startSound(format, 0) }
+
+        /** Android can cut a recording off, or refuse it for a moment, so it is tried again. */
+        private fun startSound(format: String, attempt: Int) {
             val live = session
             val shared = projection
-            if (shared == null || live == null || Build.VERSION.SDK_INT < 29) return@ui
-            runCatching { SoundCapture(shared, format == "opus", live::writeAudio) }
-                .onSuccess { made -> sound = made; Live.state.update { it.copy(sound = true) } }
-                .onFailure { e -> Log.w("TrickCast", "no sound", e); Live.state.update { s -> s.copy(note = "The phone would not share its sound, so only the picture is sent.") } }
+            if (shared == null || live == null || Build.VERSION.SDK_INT < 29) return
+            fun again() {
+                Live.state.update { it.copy(sound = false) }
+                if (attempt < 8) main.postDelayed({ if (mine == run) startSound(format, attempt + 1) }, 500L * (attempt + 1))
+                else Live.state.update { it.copy(note = "The phone would not share its sound, so only the picture is sent.") }
+            }
+            try {
+                sound = SoundCapture(shared, format == "opus", live::writeAudio, onLost = { ui { again() } })
+                Live.state.update { it.copy(sound = true) }
+            } catch (e: Exception) {
+                Log.w("TrickCast", "no sound", e)
+                again()
+            }
         }
 
         override fun onKeyframeWanted() = ui { encoder?.requestKeyframe() }

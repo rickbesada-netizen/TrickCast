@@ -20,6 +20,7 @@ class SoundCapture(
     projection: MediaProjection,
     private val opus: Boolean,
     private val onSound: (data: ByteArray, samples: Long, ageMicros: Long) -> Unit,
+    private val onLost: () -> Unit,
 ) {
     private val rate = if (opus) 48000 else 44100
     private val blockSamples = rate / 50 // 20 ms
@@ -108,6 +109,7 @@ class SoundCapture(
             runCatching { record.stop() }
             record.release()
             encoder?.let { runCatching { it.stop() }; it.release() }
+            if (running) onLost()
         }
     }
 
