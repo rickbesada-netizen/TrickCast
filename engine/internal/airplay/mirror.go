@@ -678,6 +678,9 @@ func (c *AirPlayClient) setupMirrorSessionAttempt(ctx context.Context, cfg Strea
 	if err != nil {
 		return nil, fmt.Errorf("negotiate screen audio: %w", err)
 	}
+	if cfg.ControlPortAudio || usesControlPortAudio(c.info) {
+		policy.audioConnections = audioLayoutControlPort
+	}
 	if cfg.PreferredAudioCodec == AudioCodecALAC && (c.info == nil || uint64(c.info.effectiveSupportedFormats().ScreenStream)&screenAudioFormatALAC != 0) {
 		// A shared lossless stream avoids redundant codec work and format-specific
 		// priming differences when peers offer both codecs. Never override an

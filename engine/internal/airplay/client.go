@@ -1460,6 +1460,9 @@ type StreamConfig struct {
 	PlayoutLatency       time.Duration
 	MeasuredVideoLatency time.Duration // measured minimum lead for the local HEVC capture path
 	NoAudio              bool          // Disable audio streaming
+	// ControlPortAudio describes the sound the older way even to receivers that
+	// advertise the newer one (TrickCast's addition; see usesControlPortAudio).
+	ControlPortAudio bool
 
 	// PortMin/PortMax bound the local ports used for the audio UDP triple
 	// (timing/control/data, 3 consecutive ports). The receiver's event channel

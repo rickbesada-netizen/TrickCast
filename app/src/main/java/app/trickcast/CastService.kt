@@ -106,7 +106,7 @@ class CastService : Service() {
             session = when (device.kind) {
                 Kind.CAST -> Trickcast.startChromecast(device.host, device.port.toLong(), codec, width, height, fps, kbps, withSound, listener)
                 Kind.AIRPLAY -> Trickcast.startAirPlay(device.host, device.port.toLong(), device.id, pairings(this).path, Build.MODEL,
-                    width, height, fps, kbps, withSound, listener)
+                    width, height, fps, kbps, withSound, s.olderSound, listener)
                 Kind.BROWSER -> {
                     val ip = wifiAddress() ?: throw IllegalStateException("Connect the phone to Wi-Fi first.")
                     val started = Trickcast.startBrowser(8080, width, height, fps, kbps, listener)

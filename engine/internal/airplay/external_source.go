@@ -3,6 +3,7 @@ package airplay
 import (
 	"context"
 	"io"
+	"strings"
 	"time"
 )
 
@@ -70,3 +71,10 @@ var senderName string
 
 // SetSenderName sets the name receivers show while pairing.
 func SetSenderName(name string) { senderName = name }
+
+// usesControlPortAudio: the first Apple TV 4K accepts the newer sound setup it
+// advertises and then stays silent, but plays sound set up the older way
+// (github.com/omarroth/doubletake/issues/66).
+func usesControlPortAudio(info *ReceiverInfo) bool {
+	return info != nil && strings.EqualFold(info.Model, "AppleTV6,2")
+}

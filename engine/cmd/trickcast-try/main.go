@@ -109,12 +109,13 @@ func main() {
 	code := flag.String("code", "", "PIN or password to answer with")
 	saved := flag.String("saved", "/tmp/trickcast-pairings.json", "pairings file")
 	file := flag.String("file", "", "file to play")
+	older := flag.Bool("older-sound", false, "set AirPlay sound up the older way")
 	seconds := flag.Int("seconds", 6, "how long")
 	flag.Parse()
 	t := &tv{media: *media, code: *code, done: make(chan struct{}), stop: make(chan struct{}), ready: make(chan struct{})}
 	switch *mode {
 	case "airplay":
-		t.session = trickcast.StartAirPlay(*host, *port, "", *saved, "Test phone", 1280, 720, 30, 4000, true, t)
+		t.session = trickcast.StartAirPlay(*host, *port, "", *saved, "Test phone", 1280, 720, 30, 4000, true, *older, t)
 	case "cast":
 		t.session = trickcast.StartChromecast(*host, *port, *codec, 1280, 720, 30, 4000, true, t)
 	case "browser":

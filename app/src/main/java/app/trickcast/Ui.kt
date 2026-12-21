@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -309,13 +311,14 @@ private fun SettingsSheet(onClose: () -> Unit) {
     var forgotten by remember { mutableStateOf(false) }
     fun change(new: Settings) { settings = new; new.save(context) }
     ModalBottomSheet(onDismissRequest = onClose, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 20.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 20.dp)) {
             Text("Settings", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text("Changes apply the next time you connect.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Toggle("Full HD picture", "1080p. Turn off for 720p on weak Wi-Fi.", settings.fullHd) { change(settings.copy(fullHd = it)) }
             Toggle("Send sound", "Some apps, such as Netflix and Spotify, do not allow it.", settings.sound) { change(settings.copy(sound = it)) }
             Toggle("Smoother motion", "60 frames a second. Uses more battery and Wi-Fi.", settings.smooth) { change(settings.copy(smooth = it)) }
             Toggle("Sharper Chromecast picture", "Sends H.264. Turn off if the TV stays black.", settings.sharpCast) { change(settings.copy(sharpCast = it)) }
+            Toggle("Other Apple TV sound", "Try this if an Apple TV shows the picture but plays no sound.", settings.olderSound) { change(settings.copy(olderSound = it)) }
             TextButton(onClick = { runCatching { Trickcast.forgetPairings(CastService.pairings(context).path) }; forgotten = true },
                 Modifier.padding(top = 8.dp), enabled = !forgotten) { Text(if (forgotten) "AirPlay pairings forgotten" else "Forget AirPlay pairings") }
             Text("Version ${BuildConfig.VERSION_NAME}. Free software under the GPL; AirPlay support comes from the doubletake project.",

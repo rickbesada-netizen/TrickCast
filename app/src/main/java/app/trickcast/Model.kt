@@ -47,15 +47,15 @@ object Live {
     val state = MutableStateFlow(CastState())
 }
 
-data class Settings(val fullHd: Boolean, val sharpCast: Boolean, val sound: Boolean, val smooth: Boolean) {
+data class Settings(val fullHd: Boolean, val sharpCast: Boolean, val sound: Boolean, val smooth: Boolean, val olderSound: Boolean) {
     fun save(context: Context) = prefs(context).edit()
-        .putBoolean("fullHd", fullHd).putBoolean("sharpCast", sharpCast).putBoolean("sound", sound).putBoolean("smooth", smooth)
+        .putBoolean("fullHd", fullHd).putBoolean("sharpCast", sharpCast).putBoolean("sound", sound).putBoolean("smooth", smooth).putBoolean("olderSound", olderSound)
         .apply()
 
     companion object {
         private fun prefs(context: Context) = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         fun load(context: Context) = prefs(context).run {
-            Settings(getBoolean("fullHd", true), getBoolean("sharpCast", false), getBoolean("sound", true), getBoolean("smooth", false))
+            Settings(getBoolean("fullHd", true), getBoolean("sharpCast", false), getBoolean("sound", true), getBoolean("smooth", false), getBoolean("olderSound", false))
         }
     }
 }

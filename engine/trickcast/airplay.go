@@ -25,13 +25,14 @@ var errGaveUp = errors.New("pairing cancelled")
 
 // StartAirPlay mirrors to an Apple TV, a Mac or a TV with AirPlay. deviceID is
 // the id the TV advertises ("" if unknown); pairings are kept in savedPath.
-func StartAirPlay(host string, port int, deviceID, savedPath, phoneName string, width, height, fps, kbps int, sound bool, l Listener) *Session {
+// olderSound is for TVs that show the picture and stay silent.
+func StartAirPlay(host string, port int, deviceID, savedPath, phoneName string, width, height, fps, kbps int, sound, olderSound bool, l Listener) *Session {
 	s := newSession(l)
 	airplay.SetSenderName(phoneName)
 	go func() {
 		l.OnStatus("connecting", "")
 		run := &airplayRun{Session: s, host: host, port: port, deviceID: deviceID, savedPath: savedPath,
-			width: width, height: height, fps: fps, kbps: kbps, sound: sound}
+			width: width, height: height, fps: fps, kbps: kbps, sound: sound, olderSound: olderSound}
 		s.end(run.run())
 	}()
 	return s
@@ -50,7 +51,7 @@ type airplayRun struct {
 	host, deviceID, savedPath string
 	port, width, height, fps  int
 	kbps                      int
-	sound                     bool
+	sound, olderSound         bool
 	password                  string
 	client                    *airplay.AirPlayClient
 	info                      *airplay.ReceiverInfo
@@ -250,7 +251,7 @@ func (r *airplayRun) run() error {
 	}
 	config := airplay.StreamConfig{
 		FPS: r.fps, TargetWidth: r.width, TargetHeight: r.height, Bitrate: r.kbps, VideoCodec: airplay.VideoCodecH264,
-		PreferredAudioCodec: airplay.AudioCodecALAC, PlayoutLatency: airplayLead, NoAudio: !r.sound,
+		PreferredAudioCodec: airplay.AudioCodecALAC, PlayoutLatency: airplayLead, NoAudio: !r.sound, ControlPortAudio: r.olderSound,
 	}
 	session, err := r.client.SetupMirrorWithCalibratedVideoPreparation(r.ctx, config, prepare)
 	if errors.Is(err, airplay.ErrCredentialsRequired) {
