@@ -70,6 +70,22 @@ class MirrorTest {
         assertTrue("no sound was sent: ${Live.state.value.note}", Live.state.value.sound)
         find("Stop").click()
         assertTrue(phone.wait(Until.gone(By.text("Your screen is on")), 8000))
+
+        // Again and again, now without a code.
+        repeat(6) { round ->
+            context.startActivity(context.packageManager.getLaunchIntentForPackage("app.trickcast")!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            find("Add by IP address").click()
+            find("AirPlay").click()
+            phone.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000).text = "10.0.2.2:7000"
+            find("Continue").click()
+            find("Mirror my screen").click()
+            allowSharing()
+            find("Your screen is on", 30)
+            Thread.sleep(4000)
+            assertTrue("no sound in round $round: ${Live.state.value.note}", Live.state.value.sound)
+            find("Stop").click()
+            assertTrue(phone.wait(Until.gone(By.text("Your screen is on")), 8000))
+        }
     }
 
     @Test
