@@ -154,11 +154,13 @@ func (v *Video) Stop() {
 	<-v.finished
 }
 
+var openSound = airplay.OpenDesktopSound // replaced in tests
+
 // StartSound records what the computer plays and passes it on as 44.1 kHz PCM or
 // 20 ms Opus packets at 48 kHz. The returned function stops it.
 func StartSound(opus bool, sound func(data []byte, samples int, age time.Duration)) (func(), error) {
 	ctx, cancel := context.WithCancel(context.Background())
-	read, stop, err := airplay.OpenDesktopSound(ctx)
+	read, stop, err := openSound(ctx)
 	if err != nil {
 		cancel()
 		return nil, err

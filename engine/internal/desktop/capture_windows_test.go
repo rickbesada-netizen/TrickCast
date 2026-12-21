@@ -3,9 +3,11 @@
 package desktop
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"os"
 	"testing"
 	"time"
@@ -69,6 +71,54 @@ func TestSound(t *testing.T) {
 		stop()
 		if samples < 35000 {
 			t.Errorf("opus %v: %d samples in 1.2 s", opus, samples)
+		}
+	}
+}
+
+// The path to a Chromecast, from a made-up recording: a second of a tone becomes
+// fifty Opus packets, each timed 20 ms after the last.
+func TestOpus(t *testing.T) {
+	real := openSound
+	defer func() { openSound = real }()
+	start, block := time.Now(), 0
+	openSound = func(ctx context.Context) (func() ([]byte, time.Time, error), func(), error) {
+		return func() ([]byte, time.Time, error) {
+			if block == 100 {
+				<-ctx.Done()
+				return nil, time.Time{}, ctx.Err()
+			}
+			pcm := make([]byte, 441*4)
+			for i := 0; i < 441; i++ {
+				v := uint16(int16(8000 * math.Sin(2*math.Pi*440*float64(block*441+i)/44100)))
+				binary.LittleEndian.PutUint16(pcm[4*i:], v)
+				binary.LittleEndian.PutUint16(pcm[4*i+2:], v)
+			}
+			at := start.Add(time.Duration(block) * 10 * time.Millisecond)
+			block++
+			return pcm, at, nil
+		}, func() {}, nil
+	}
+	type packet struct {
+		size, samples int
+		at            time.Time
+	}
+	packets := make(chan packet, 200)
+	stop, err := StartSound(true, func(data []byte, samples int, age time.Duration) {
+		packets <- packet{len(data), samples, time.Now().Add(-age)}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	stop()
+	if n := len(packets); n != 49 && n != 50 {
+		t.Fatalf("%d packets", n)
+	}
+	for i := 0; len(packets) > 0; i++ {
+		p := <-packets
+		want := start.Add(time.Duration(i) * 20 * time.Millisecond)
+		if off := p.at.Sub(want).Abs(); off > 5*time.Millisecond || p.samples != 960 || p.size < 100 {
+			t.Errorf("packet %d: %d bytes, %d samples, %v off", i, p.size, p.samples, off)
 		}
 	}
 }

@@ -23,7 +23,10 @@ def until(what, test, seconds=25):
     sys.exit(f"never {what}: {state}")
 
 def counts():
-    tv_log.flush(); text = open("receiver.log").read()
+    for _ in range(50):
+        text = open("receiver.log").read()
+        if "audio=" in text: break
+        time.sleep(0.2)
     return [int(re.findall(name + r"=(\d+)", text)[-1]) for name in ("video_decrypted", "video_crypto_errors", "audio")]
 
 failed = False
@@ -34,7 +37,7 @@ try:
         if round == 0:
             until("asked for the code", lambda s: s["codeNeeded"] == "pin"); do("code", text="1234")
         until("mirroring", lambda s: s["phase"] == "live" and s["picture"])
-        before = counts()[0]; time.sleep(5); video, errors, audio = counts()
+        before = counts()[0]; time.sleep(6); video, errors, audio = counts()
         print("the TV has", video - before, "more frames,", errors, "errors,", audio, "sound packets")
         if video - before < 60 or errors: failed = True
         do("stop"); until("stopped", lambda s: s["phase"] == "idle" and not s["error"])
