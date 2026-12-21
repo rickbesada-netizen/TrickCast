@@ -3,6 +3,7 @@
 set -uo pipefail
 /tmp/receiver -listen 0.0.0.0:7000 -profile modern -auth pin -code 1234 -decode=false -name "Test TV" -stats-interval 2s > receiver.log 2>&1 &
 tv=$!
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 ./gradlew --no-daemon connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
 result=$?
