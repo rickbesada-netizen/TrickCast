@@ -8,6 +8,10 @@ adb logcat -c
 result=$?
 adb logcat -d > logcat.txt
 adb pull /sdcard/Android/data/app.trickcast/files/Pictures screenshots || true
+# Small copies in the log, so the run can be looked at without downloading anything.
+for shot in $(find screenshots -name '*.png' | sort); do
+  echo "SHOT $(basename "$shot") $(convert "$shot" -resize 400x -quality 60 jpg:- | base64 -w0)"
+done
 kill -INT $tv; wait $tv
 grep "final stats" receiver.log
 grep -Eq 'video_decrypted=[1-9][0-9]+ ' receiver.log || { echo "no video reached the TV"; exit 1; }

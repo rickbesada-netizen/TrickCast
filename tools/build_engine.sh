@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../engine"
 export PATH="$PATH:$(go env GOPATH)/bin"
-MOBILE=${MOBILE_VERSION:-latest}
+MOBILE=v0.0.0-20261210021432-8278c22f72ca
 go install "golang.org/x/mobile/cmd/gomobile@$MOBILE" "golang.org/x/mobile/cmd/gobind@$MOBILE"
 go get "golang.org/x/mobile/bind@$MOBILE"
 mkdir -p ../app/libs

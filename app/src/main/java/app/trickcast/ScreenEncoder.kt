@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.view.Surface
 import app.trickcast.engine.trickcast.Trickcast
 import java.io.IOException
 
@@ -27,6 +28,7 @@ class ScreenEncoder(
 ) {
     private val thread = HandlerThread("screen-encoder").apply { start() }
     private val codec: MediaCodec
+    private val surface: Surface
     private val display: VirtualDisplay
     @Volatile private var released = false
 
@@ -38,7 +40,7 @@ class ScreenEncoder(
             thread.quitSafely()
             throw IOException("This phone cannot encode ${width}x$height $codecName video", e)
         }
-        val surface = codec.createInputSurface()
+        surface = codec.createInputSurface()
         codec.start()
         display = projection.createVirtualDisplay(
             "TrickCast", width, height, 320, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null,
@@ -109,7 +111,15 @@ class ScreenEncoder(
         throw failure!!
     }
 
-    fun requestKeyframe() = set(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
+    fun requestKeyframe() {
+        if (released) return
+        set(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
+        // A still screen gives the encoder nothing to encode; reattaching makes Android draw it again.
+        runCatching {
+            display.surface = null
+            display.surface = surface
+        }
+    }
     fun setBitrate(kbps: Int) = set(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, kbps * 1000)
 
     private fun set(key: String, value: Int) {
@@ -122,6 +132,7 @@ class ScreenEncoder(
         runCatching { display.release() }
         runCatching { codec.stop() }
         runCatching { codec.release() }
+        surface.release()
         thread.quitSafely()
     }
 

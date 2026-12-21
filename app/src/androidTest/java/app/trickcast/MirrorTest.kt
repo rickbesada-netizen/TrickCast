@@ -11,7 +11,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.DataInputStream
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.Socket
+import java.net.URL
 import java.util.regex.Pattern
 
 /** Mirrors the emulator's screen for real, to a simulated AirPlay TV on the host (10.0.2.2:7000, PIN 1234). */
@@ -75,6 +79,35 @@ class MirrorTest {
         find("Then type this code", 30)
         Thread.sleep(3000)
         picture("5-browser")
+        Thread.sleep(5000) // a still screen, so nothing new is being drawn
+        assertTrue("a browser joining a still screen got no picture", joinAsBrowser() > 0)
         find("Stop").click()
+    }
+
+    /** Watches for up to 8 seconds as a browser does; returns the bytes of picture received. */
+    private fun joinAsBrowser(): Int {
+        val state = Live.state.value
+        val port = state.address.substringAfterLast(':').toInt()
+        val ask = URL("http://127.0.0.1:$port/code").openConnection() as HttpURLConnection
+        ask.doOutput = true
+        ask.outputStream.use { it.write(state.browserCode.toByteArray()) }
+        val token = ask.inputStream.bufferedReader().readText()
+        Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 8000
+            socket.getOutputStream().write(("GET /live?t=$token HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n").toByteArray())
+            val input = DataInputStream(socket.getInputStream().buffered())
+            @Suppress("DEPRECATION")
+            while (!input.readLine().isNullOrEmpty()) Unit
+            var picture = 0
+            // The format, then the header, then the first frame.
+            repeat(3) {
+                val text = input.readUnsignedByte() == 0x81
+                val size = when (val n = input.readUnsignedByte()) { 126 -> input.readUnsignedShort(); 127 -> input.readLong().toInt(); else -> n }
+                input.readFully(ByteArray(size))
+                if (!text) picture += size
+            }
+            return picture
+        }
     }
 }
