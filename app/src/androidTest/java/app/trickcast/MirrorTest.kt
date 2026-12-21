@@ -1,7 +1,6 @@
 package app.trickcast
 
 import android.content.Intent
-import android.os.Environment
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -12,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.DataInputStream
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.Socket
 import java.net.URL
@@ -36,7 +34,8 @@ class MirrorTest {
 
     private fun picture(name: String) {
         phone.waitForIdle(2000)
-        phone.takeScreenshot(File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "$name.png"))
+        phone.executeShellCommand("mkdir -p /sdcard/shots") // outlives the app, which is uninstalled afterwards
+        phone.executeShellCommand("screencap -p /sdcard/shots/$name.png")
     }
 
     private fun find(text: String, seconds: Int = 20): UiObject2 {
@@ -68,6 +67,7 @@ class MirrorTest {
         Thread.sleep(8000)
         picture("4-live")
         assertTrue("it stopped by itself", Live.state.value.phase == Phase.LIVE)
+        assertTrue("no sound was sent: ${Live.state.value.note}", Live.state.value.sound)
         find("Stop").click()
         assertTrue(phone.wait(Until.gone(By.text("Your screen is on")), 8000))
     }

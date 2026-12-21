@@ -20,6 +20,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import app.trickcast.engine.trickcast.Listener
@@ -177,7 +178,7 @@ class CastService : Service() {
             if (shared == null || live == null || Build.VERSION.SDK_INT < 29) return@ui
             runCatching { SoundCapture(shared, format == "opus", live::writeAudio) }
                 .onSuccess { made -> sound = made; Live.state.update { it.copy(sound = true) } }
-                .onFailure { Live.state.update { s -> s.copy(note = "The phone would not share its sound, so only the picture is sent.") } }
+                .onFailure { e -> Log.w("TrickCast", "no sound", e); Live.state.update { s -> s.copy(note = "The phone would not share its sound, so only the picture is sent.") } }
         }
 
         override fun onKeyframeWanted() = ui { encoder?.requestKeyframe() }
