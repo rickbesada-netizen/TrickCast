@@ -12,10 +12,18 @@
     <!-- Android asks for this to record what other apps play, which is how the sound is sent. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- The TV remote: voice to the TV, a tap you can feel, and the infrared light some phones have. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.TRANSMIT_IR" />
+    <uses-feature android:name="android.hardware.consumerir" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network"
         android:supportsRtl="true"
         android:theme="@style/Theme.TrickCast">
         <activity
@@ -28,6 +36,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".RemoteActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode"
+            android:exported="false"
+            android:label="TV remote"
+            android:windowSoftInputMode="adjustResize" />
         <service
             android:name=".CastService"
             android:exported="false"

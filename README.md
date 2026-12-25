@@ -1,6 +1,6 @@
 # TrickCast
 
-Shows an Android phone or a Windows computer on other screens.
+Shows an Android phone or a Windows computer on other screens, and is a remote for TVs.
 
 | Screen | How | Delay |
 | --- | --- | --- |
@@ -14,14 +14,32 @@ The delays are what the app asks each screen for, not measurements.
 Apps that block screen capture (Netflix, Disney+, banking apps) show as black, and some
 block sound. Android enforces that. Sound needs Android 10 or newer.
 
+## TV remote
+
+| TV | Pairing | What works |
+| --- | --- | --- |
+| Google TV, Android TV | a code on the TV | buttons, typing, swiping, apps, voice |
+| Samsung from 2016 | Allow on the TV | buttons, typing, swiping, apps |
+| LG with webOS | Accept on the TV | buttons, typing, a pointer, apps |
+| Roku | none | buttons, typing, swiping, apps |
+| Older TVs of 12 brands | none | buttons, from an Android phone with an infrared light |
+
+It is in the Android, Windows, Mac and Linux apps, and is the whole of the iPhone app. Any of the others can also
+share it with a browser on the same network, which is the easiest way to use it from an iPhone.
+
+A TV that is fully off can be turned on only if it listens for that on the network, often a setting on the TV.
+
 ## How it is built
 
 - `app/`: the Kotlin app. It finds screens, captures and encodes the phone's screen.
 - `engine/cmd/trickcast-desktop/`: the Windows app, one .exe whose window is a page it serves to itself. It captures the
   main screen and the computer's sound (`engine/internal/desktop/`). No Miracast there: Windows has its own (Win+K).
+- `ios/`: the iPhone app, built by `tools/build_ios.sh`. `tools/build_mac.sh` makes the Mac app from `trickcast-desktop`.
 - `engine/`: the Go engine that talks to the TVs, built into `app/libs/engine.aar` by `tools/build_engine.sh`.
   - `trickcast/` is what the app calls.
   - `internal/gcast/` is Google Cast, `internal/browser/` the web page.
+  - `internal/remote/` is the TV remote and its page, `tvremote/` what the phone apps call. `cmd/trickcast-remote` runs it
+    alone, and `tools/test_tv.py` pretends to be the TVs.
   - `internal/airplay/` is [doubletake](https://github.com/omarroth/doubletake) (commit 3c76832) plus
     `external_source.go` and a sender name in `pairing.go`.
 
@@ -33,4 +51,7 @@ simulated AirPlay TV.
 GPL-3.0-or-later (`LICENSE`), because doubletake carries GPL and LGPL terms (`engine/LICENSE`,
 `engine/COPYING.GPL`). The Google Cast sender follows Chromium's
 [Open Screen](https://github.com/chromium/openscreen) and what
-[MirrorBridge](https://github.com/draczer01/mirrorbridge) (MIT) learned from real TVs. TrickCast.exe contains libvpx and Opus (both BSD).
+[MirrorBridge](https://github.com/draczer01/mirrorbridge) (MIT) learned from real TVs. The TV remote follows
+[androidtvremote2](https://github.com/tronikos/androidtvremote2) and [aiowebostv](https://github.com/home-assistant-libs/aiowebostv)
+(both Apache-2.0), [samsung-tv-ws-api](https://github.com/xchwarze/samsung-tv-ws-api), and the infrared codes of
+[Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB) (CC0). TrickCast.exe contains libvpx and Opus (both BSD).

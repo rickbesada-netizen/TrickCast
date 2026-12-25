@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrickCast remote</title>
+<link rel="apple-touch-icon" href="/icon.png">
+<style>
+  :root { color-scheme: light dark; --back: #fafaf8; --text: #17191e; --quiet: #555b67; --accent: #7a5200; --on-accent: #fff; --bad: #a3260f; }
+  @media (prefers-color-scheme: dark) { :root { --back: #0f1115; --text: #f3f1ec; --quiet: #aeb2bd; --accent: #ffb224; --on-accent: #1a1200; --bad: #ff9d8a; } }
+  body { margin: 0; background: var(--back); color: var(--text); font: 400 17px/1.45 system-ui, sans-serif; }
+  form { max-width: 380px; margin: 0 auto; padding: 72px 24px; }
+  h1 { font-size: 24px; margin: 0 0 8px; }
+  p { margin: 0 0 24px; color: var(--quiet); }
+  .bad { color: var(--bad); margin: 12px 0 0; }
+  .bad:empty { display: none; }
+  input { width: 100%; box-sizing: border-box; font: 600 32px/1 ui-monospace, monospace; letter-spacing: .2em; padding: 14px; border-radius: 12px; border: 1px solid var(--quiet); background: none; color: inherit; }
+  button { width: 100%; margin-top: 16px; min-height: 52px; font: 600 17px system-ui, sans-serif; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); }
+</style>
+<form method="post" action="/join">
+  <h1>TV remote</h1>
+  <p id="help">Type the code shown in TrickCast on the device that is sharing the remote.</p>
+  <input name="code" inputmode="numeric" autocomplete="off" maxlength="7" required autofocus aria-label="Code" aria-describedby="help">
+  <p class="bad" role="alert"><!--problem--></p>
+  <button>Open the remote</button>
+</form>
+</html>

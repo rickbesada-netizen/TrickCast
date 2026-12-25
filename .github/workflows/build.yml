@@ -23,9 +23,26 @@ jobs:
       - name: Test the engine
         working-directory: engine
         run: |
-          go vet -tags no_gstreamer ./trickcast ./internal/gcast ./internal/browser
+          go vet -tags no_gstreamer ./trickcast ./tvremote ./internal/gcast ./internal/browser ./internal/remote ./cmd/trickcast-desktop
           go test -tags no_gstreamer ./internal/gcast ./internal/browser ./trickcast ./internal/desktop ./internal/airplay
           go build -tags no_gstreamer -o /tmp/receiver ./cmd/doubletake-test-receiver
+      - name: Control simulated TVs
+        run: |
+          pip install --break-system-packages -q 'androidtvremote2==0.3.3' websockets pyopenssl
+          python3 tools/test_tv.py > tvs.log 2>&1 & tvs=$!
+          for i in $(seq 30); do grep -q ready tvs.log && break; sleep 1; done
+          cd engine && TRICKCAST_TEST_TVS=1 go test -race -count=1 -v ./internal/remote || { tail -50 ../tvs.log; exit 1; }
+          kill $tvs
+      - name: Build TrickCast for Linux
+        working-directory: engine
+        run: |
+          mkdir -p ../dist
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOARCH=$arch go build -trimpath -tags no_gstreamer -ldflags "-s -w" -o /tmp/linux-$arch/TrickCast ./cmd/trickcast-desktop
+          done
+          tar -C /tmp/linux-amd64 -czf ../dist/TrickCast-Linux.tar.gz TrickCast
+          tar -C /tmp/linux-arm64 -czf ../dist/TrickCast-Linux-ARM.tar.gz TrickCast
+          python3 ../tools/desktop_test.py /tmp/linux-amd64/TrickCast
       - name: Build the engine for Android
         run: tools/build_engine.sh
       - name: Build the app
@@ -54,6 +71,7 @@ jobs:
           path: |
             screenshots
             receiver.log
+            remote-tv.log
             logcat.txt
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
@@ -71,9 +89,12 @@ jobs:
         with:
           tag_name: latest
           name: TrickCast (latest build)
-          body: Built from ${{ github.sha }}. Android - open TrickCast.apk on the phone to install it. Windows - run TrickCast.exe; nothing to install.
+          body: Built from ${{ github.sha }}. Android - open TrickCast.apk on the phone to install it. Windows - run TrickCast.exe; nothing to install. Mac - unzip TrickCast-Mac.zip; the first time, allow it in System Settings, Privacy & Security. Linux - unpack TrickCast-Linux.tar.gz and run TrickCast. iPhone - TrickCast-iPhone.ipa is the TV remote, to install with your own Apple ID through Sideloadly or AltStore.
           make_latest: true
-          files: dist/TrickCast.apk
+          files: |
+            dist/TrickCast.apk
+            dist/TrickCast-Linux.tar.gz
+            dist/TrickCast-Linux-ARM.tar.gz
 
   windows:
     runs-on: windows-2025
@@ -115,6 +136,8 @@ jobs:
         run: go test -tags no_gstreamer -count=1 -v ./internal/desktop
       - name: Mirror this computer to a simulated TV
         run: python tools/windows_test.py TrickCast.exe receiver.exe
+      - name: Open the TV remote in it
+        run: python tools/desktop_test.py TrickCast.exe
       - name: Open the window
         shell: powershell
         run: |
@@ -138,3 +161,42 @@ jobs:
         with:
           tag_name: latest
           files: TrickCast.exe
+
+  apple:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: engine/go.mod, cache-dependency-path: engine/go.sum }
+      - name: Build TrickCast for Mac
+        run: |
+          tools/build_mac.sh
+          python3 tools/desktop_test.py build-mac/TrickCast.app/Contents/MacOS/TrickCast
+      - name: Build the iPhone remote
+        run: |
+          brew install -q xcodegen
+          tools/build_ios.sh
+      - name: Open it on a simulated iPhone
+        run: |
+          (cd ios && xcodebuild -project TrickCast.xcodeproj -target TrickCast -configuration Debug -sdk iphonesimulator SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES -quiet)
+          phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for l in json.load(sys.stdin)['devices'].values() for d in l if 'iPhone' in d['name']))")
+          xcrun simctl boot "$phone"; xcrun simctl bootstatus "$phone"
+          xcrun simctl install "$phone" ios/build/Debug-iphonesimulator/TrickCast.app
+          xcrun simctl launch "$phone" app.trickcast.remote
+          sleep 25
+          xcrun simctl spawn "$phone" launchctl list | grep app.trickcast.remote || { echo "it closed by itself"; exit 1; }
+          xcrun simctl io "$phone" screenshot iphone.png
+          sips -Z 900 -s format jpeg -s formatOptions 60 iphone.png --out iphone.jpg > /dev/null
+          echo "SHOT iphone.png $(base64 < iphone.jpg | tr -d '\n')"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: TrickCast-apple, path: "TrickCast-*", if-no-files-found: ignore }
+      - name: Publish the latest build
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          files: |
+            TrickCast-Mac.zip
+            TrickCast-iPhone.ipa

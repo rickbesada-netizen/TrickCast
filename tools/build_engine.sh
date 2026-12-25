@@ -10,4 +10,4 @@ mkdir -p ../app/libs
 # 16 KB pages: newer Android phones refuse libraries aligned to 4 KB.
 gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi 26 -tags no_gstreamer \
   -javapkg app.trickcast.engine -trimpath -ldflags "-s -w -extldflags=-Wl,-z,max-page-size=16384" \
-  -o ../app/libs/engine.aar ./trickcast
+  -o ../app/libs/engine.aar ./trickcast ./tvremote

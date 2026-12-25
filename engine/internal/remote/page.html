@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TV remote">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="data:,">
+<title>TrickCast remote</title>
+<style>
+  :root { color-scheme: light dark; --back: #fafaf8; --text: #17191e; --quiet: #555b67; --line: #dddeda; --card: #f1f1ee; --key: #fff; --press: #e4e4df; --accent: #7a5200; --on-accent: #fff; --bad: #a3260f; }
+  @media (prefers-color-scheme: dark) { :root { --back: #0f1115; --text: #f3f1ec; --quiet: #aeb2bd; --line: #2a303b; --card: #1a1e26; --key: #20252e; --press: #333a47; --accent: #ffb224; --on-accent: #1a1200; --bad: #ff9d8a; } }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { height: 100%; }
+  body { margin: 0; min-height: 100%; background: var(--back); color: var(--text); font: 400 16px/1.45 system-ui, "Segoe UI", sans-serif; overscroll-behavior: none; }
+  main { max-width: 440px; margin: 0 auto; padding: max(10px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom)); }
+  h1 { font-size: 20px; line-height: 1.25; margin: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h2 { font-size: 16px; margin: 28px 0 4px; font-weight: 600; }
+  p { margin: 0; }
+  .quiet { color: var(--quiet); }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; pointer-events: none; }
+  header { display: flex; align-items: center; gap: 10px; min-height: 52px; }
+  .name { flex: 1; min-width: 0; }
+  .round { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  .plain { min-height: 48px; padding: 0 14px; border-radius: 12px; color: var(--accent); font-weight: 600; }
+  .strong { min-height: 50px; padding: 0 20px; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .soft { min-height: 50px; padding: 0 18px; border-radius: 12px; background: var(--card); font-weight: 600; }
+
+  /* the list of TVs */
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+  .row { flex: 1; min-width: 0; text-align: left; min-height: 66px; padding: 10px 0; }
+  .row b { display: block; font-weight: 600; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row span { font-size: 14.5px; }
+  .searching { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
+  .searching h2 { margin: 0; }
+
+  /* what is happening with the TV */
+  .card { margin: 10px 0 4px; padding: 18px; border-radius: 16px; background: var(--card); }
+  .card .soft { background: var(--key); border: 1px solid var(--line); }
+  .card .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .bad { color: var(--bad); }
+  .code { width: 100%; font: 600 28px/1 ui-monospace, Consolas, monospace; letter-spacing: .16em; text-transform: uppercase; padding: 13px; margin-top: 12px; border-radius: 12px; border: 1px solid var(--quiet); background: var(--back); color: inherit; }
+
+  /* the remote */
+  #keys { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .key { background: var(--key); border: 1px solid var(--line); border-radius: 18px; min-height: 58px; display: grid; place-items: center; font-weight: 600; font-size: 14px; transition: background .12s; }
+  .key.down, .key:active { background: var(--press); transition: none; }
+  .tabs { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--card); margin: 6px 0 14px; }
+  .tabs button { flex: 1; min-height: 44px; border-radius: 10px; font-weight: 600; font-size: 15px; color: var(--quiet); }
+  .tabs [aria-selected=true] { background: var(--key); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+  #middle { height: 240px; display: grid; place-items: center; }
+  .ring { position: relative; width: 240px; height: 240px; border-radius: 50%; background: var(--key); border: 1px solid var(--line); overflow: hidden; }
+  .ring .arm { position: absolute; inset: 0; display: grid; }
+  .ring .arm.down { background: var(--press); }
+  .ring [data-key=up] { clip-path: polygon(0 0, 100% 0, 50% 50%); place-items: start center; padding-top: 24px; }
+  .ring [data-key=down] { clip-path: polygon(0 100%, 100% 100%, 50% 50%); place-items: end center; padding-bottom: 24px; }
+  .ring [data-key=left] { clip-path: polygon(0 0, 0 100%, 50% 50%); place-items: center start; padding-left: 24px; }
+  .ring [data-key=right] { clip-path: polygon(100% 0, 100% 100%, 50% 50%); place-items: center end; padding-right: 24px; }
+  .ring .arm:focus-visible { outline: none; color: var(--accent); background: var(--press); }
+  .ring .ok { position: absolute; inset: 70px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 19px; box-shadow: 0 0 0 7px var(--back); }
+  .ring .ok.down { filter: brightness(.82); }
+  #pad { width: 100%; height: 100%; border-radius: 22px; background: var(--key); border: 1px solid var(--line); touch-action: none; display: grid; place-items: center; text-align: center; padding: 24px; }
+  #pad.down { background: var(--press); }
+  #digits { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #digits .key { min-height: 54px; font-size: 22px; }
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+  .five { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 14px; }
+  .label { display: grid; justify-items: center; align-content: center; gap: 3px; padding: 8px 2px; font-size: 13px; }
+  .rocker { display: grid; grid-template-rows: 1fr auto 1fr; background: var(--key); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; text-align: center; font-size: 13px; font-weight: 600; }
+  .rocker button { min-height: 60px; display: grid; place-items: center; }
+  .rocker button.down { background: var(--press); }
+  .column { display: grid; gap: 10px; }
+  #apps { display: flex; gap: 8px; overflow-x: auto; margin: 14px -18px 0; padding: 2px 18px 4px; scrollbar-width: none; }
+  #apps::-webkit-scrollbar { display: none; }
+  #apps button { flex: none; min-height: 48px; padding: 0 17px; border-radius: 24px; background: var(--card); font-weight: 600; font-size: 15px; }
+  #apps button:active { background: var(--press); }
+  .listening { background: var(--accent) !important; color: var(--on-accent); }
+  .wanted { box-shadow: 0 0 0 3px var(--accent); }
+
+  dialog { border: 0; border-radius: 20px 20px 0 0; margin: auto auto 0; width: 100%; max-width: 440px; max-height: 88vh; padding: 22px 20px max(22px, env(safe-area-inset-bottom)); background: var(--back); color: var(--text); }
+  dialog::backdrop { background: rgb(0 0 0 / .55); }
+  dialog h2 { margin: 0 0 6px; font-size: 20px; }
+  dialog .end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  .field { width: 100%; font: inherit; font-size: 18px; padding: 13px; margin-top: 14px; border-radius: 12px; border: 1px solid var(--quiet); background: none; color: inherit; }
+  .type { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 8px; margin-top: 12px; }
+  .big { font: 600 22px/1.35 ui-monospace, Consolas, monospace; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; margin: 4px 0 14px; }
+  .brands { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+  #toast { position: fixed; left: 18px; right: 18px; bottom: max(20px, env(safe-area-inset-bottom)); max-width: 404px; margin: auto; padding: 14px 18px; border-radius: 14px; background: var(--text); color: var(--back); font-weight: 500; }
+  @media (max-height: 700px) { #middle { height: 226px; } .ring { width: 224px; height: 224px; } .ring .ok { inset: 64px; } .tabs { margin-bottom: 12px; } #digits .key { min-height: 50px; } .three { margin-top: 12px; } }
+  @media (prefers-reduced-motion: no-preference) { .spin { animation: spin 1s linear infinite; } @keyframes spin { to { rotate: 1turn; } } }
+</style>
+<svg hidden>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 0 12h-2" transform="translate(1 -2)"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M6 9v11h12V9"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9.5l5 5M22 9.5l-5 5"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></symbol>
+  <symbol id="i-rewind" viewBox="0 0 24 24"><path d="m11 6-8 6 8 6zM21 6l-8 6 8 6z"/></symbol>
+  <symbol id="i-forward" viewBox="0 0 24 24"><path d="m3 6 8 6-8 6zM13 6l8 6-8 6z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m3 5 9 7-9 7zM16 5v14M21 5v14"/></symbol>
+  <symbol id="i-source" viewBox="0 0 24 24"><path d="M14 4h6v16h-6M3 12h11M10 8l4 4-4 4"/></symbol>
+  <symbol id="i-guide" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="i-spin" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></symbol>
+</svg>
+
+<main id="list" hidden>
+  <header><button class="round leave" aria-label="Back to casting" hidden><svg><use href="#i-left"/></svg></button><h1 class="name">TV remote</h1></header>
+  <div class="searching"><h2>Your TVs</h2><button class="plain" id="search">Search again</button><svg id="spin" class="spin" role="img" aria-label="Searching"><use href="#i-spin"/></svg></div>
+  <ul id="tvs"></ul>
+  <p id="none" class="quiet" style="padding:10px 0"></p>
+  <h2>Other ways</h2>
+  <ul>
+    <li><button class="row" id="add"><b>Add by IP address</b><span class="quiet">For a TV that does not show up</span></button></li>
+    <li id="irRow"><button class="row" id="ir"><b>Older TV without Wi-Fi</b><span class="quiet">Uses this phone's infrared light</span></button></li>
+    <li id="shareRow"><button class="row" id="share"><b>Use from an iPhone or another device</b><span class="quiet" id="shareNow">Open the remote in its browser</span></button></li>
+  </ul>
+  <p class="quiet" style="margin-top:18px;font-size:14.5px">Works with Google TV and Android TV, Samsung from 2016, LG with webOS, and Roku. The TV and this device need to be on the same network.</p>
+</main>
+
+<main id="remote" hidden>
+  <header>
+    <button class="round" id="toList" aria-label="Choose another TV"><svg><use href="#i-left"/></svg></button>
+    <div class="name"><h1 id="tvName"></h1><p id="status" class="quiet" style="font-size:14px" aria-live="polite"></p></div>
+    <button class="round key" id="power" data-key="power" aria-label="Power" style="min-height:0;border-radius:50%"><svg><use href="#i-power"/></svg></button>
+  </header>
+  <section id="card" class="card" hidden>
+    <p id="cardText" aria-live="polite"></p>
+    <p id="cardError" class="bad" role="alert"></p>
+    <form id="codeForm"><input class="code" id="code" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code on the TV">
+      <div class="buttons"><button class="strong">Connect</button><button type="button" class="soft giveUp">Cancel</button></div></form>
+    <div class="buttons" id="lost"><button class="strong" id="wake">Turn the TV on</button><button class="soft" id="retry">Try again</button></div>
+    <div class="buttons" id="allow"><button class="soft giveUp">Cancel</button></div>
+  </section>
+  <div id="keys">
+    <div class="tabs" role="tablist"><button role="tab" data-tab="ring">Buttons</button><button role="tab" data-tab="pad">Touchpad</button><button role="tab" data-tab="digits">Numbers</button></div>
+    <div id="middle">
+      <div class="ring" id="ring">
+        <button class="arm" data-key="up" data-repeat aria-label="Up"><svg><use href="#i-up"/></svg></button>
+        <button class="arm" data-key="right" data-repeat aria-label="Right"><svg><use href="#i-right"/></svg></button>
+        <button class="arm" data-key="down" data-repeat aria-label="Down"><svg><use href="#i-down"/></svg></button>
+        <button class="arm" data-key="left" data-repeat aria-label="Left"><svg><use href="#i-left"/></svg></button>
+        <button class="ok" data-key="ok">OK</button>
+      </div>
+      <div id="pad" hidden><p class="quiet" id="padHelp"></p></div>
+      <div id="digits" hidden></div>
+    </div>
+    <div class="three">
+      <button class="key label" data-key="back"><svg><use href="#i-back"/></svg>Back</button>
+      <button class="key label" data-key="home"><svg><use href="#i-home"/></svg>Home</button>
+      <button class="key label" data-key="menu"><svg><use href="#i-gear"/></svg>Settings</button>
+    </div>
+    <div class="three">
+      <div class="rocker"><button data-key="volup" data-repeat aria-label="Volume up"><svg><use href="#i-plus"/></svg></button><span id="volume">Volume</span><button data-key="voldown" data-repeat aria-label="Volume down"><svg><use href="#i-minus"/></svg></button></div>
+      <div class="column">
+        <button class="key label" data-key="mute" id="mute"><svg><use href="#i-mute"/></svg><span>Mute</span></button>
+        <button class="key label" id="keyboard"><svg><use href="#i-keyboard"/></svg>Type</button>
+        <button class="key label" id="mic"><svg><use href="#i-mic"/></svg><span>Voice</span></button>
+      </div>
+      <div class="rocker" id="channel"><button data-key="chup" data-repeat aria-label="Channel up"><svg><use href="#i-up"/></svg></button><span>Channel</span><button data-key="chdown" data-repeat aria-label="Channel down"><svg><use href="#i-down"/></svg></button></div>
+    </div>
+    <div id="apps" role="group" aria-label="Open an app"></div>
+    <div class="five" id="media">
+      <button class="key" data-key="rewind" data-repeat aria-label="Rewind"><svg><use href="#i-rewind"/></svg></button>
+      <button class="key" data-key="play" aria-label="Play or pause"><svg><use href="#i-play"/></svg></button>
+      <button class="key" data-key="forward" data-repeat aria-label="Fast forward"><svg><use href="#i-forward"/></svg></button>
+      <button class="key" data-key="source" aria-label="Change input"><svg><use href="#i-source"/></svg></button>
+      <button class="key" data-key="guide" aria-label="TV guide"><svg><use href="#i-guide"/></svg></button>
+    </div>
+  </div>
+</main>
+
+<dialog id="typeBox" aria-labelledby="typeTitle">
+  <form id="typeForm">
+    <h2 id="typeTitle">Type on the TV</h2><p class="quiet" id="typeHelp"></p>
+    <input class="field" id="text" autocomplete="off" aria-label="Text for the TV" enterkeyhint="send">
+    <div class="type"><button type="button" class="soft" id="erase">Delete</button><button type="button" class="soft" id="enter">Enter</button><button class="strong">Send</button></div>
+    <div class="end"><button type="button" class="plain close">Done</button></div>
+  </form>
+</dialog>
+<dialog id="addBox" aria-labelledby="addTitle">
+  <form id="addForm"><h2 id="addTitle">Add by IP address</h2><p class="quiet">The TV shows its address in its network settings. It has to be on.</p>
+    <input class="field" id="ip" inputmode="decimal" required placeholder="192.168.1.50" autocomplete="off" aria-label="Address">
+    <p class="bad" id="addError" role="alert" style="margin-top:10px"></p>
+    <div class="end"><button type="button" class="plain close">Cancel</button><button class="strong" id="addGo">Connect</button></div></form>
+</dialog>
+<dialog id="irBox" aria-labelledby="irTitle">
+  <h2 id="irTitle">Which brand is the TV?</h2><p class="quiet">Point the top of the phone at the TV and try the volume. Some models use other codes, so not every TV answers.</p>
+  <div class="brands" id="brands"></div><div class="end"><button class="plain close">Cancel</button></div>
+</dialog>
+<dialog id="shareBox" aria-labelledby="shareTitle">
+  <h2 id="shareTitle">Use from another device</h2>
+  <p class="quiet">On an iPhone, open this address in Safari. The other device has to be on the same network, and TrickCast has to stay open here.</p>
+  <div style="margin-top:18px"><p class="quiet">Address</p><p class="big" id="shareAddress"></p><p class="quiet">Code</p><p class="big" id="shareCode" style="letter-spacing:.14em"></p></div>
+  <p class="quiet">To keep it handy on the iPhone: Share, then Add to Home Screen.</p>
+  <div class="end"><button class="plain" id="shareOff">Stop sharing</button><button class="strong close">Done</button></div>
+</dialog>
+<div id="toast" role="alert" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id), all = what => document.querySelectorAll(what);
+const token = location.hash.slice(1), host = window.TrickHost, desktop = location.pathname.startsWith('/remote/');
+const kinds = { android: 'Google TV', samsung: 'Samsung', lg: 'LG', roku: 'Roku', infrared: 'Infrared' };
+let state = { tvs: [], can: {}, apps: [], brands: [], phase: '' }, tab = 'ring', typed = null, heard = false;
+
+const url = path => path + (path.includes('?') ? '&' : '?') + 't=' + token;
+async function ask(path, body) {
+  let reply;
+  try { reply = await fetch(url(path), { method: 'POST', headers: { 'X-TrickCast': '1' }, body }); }
+  catch { throw new Error('TrickCast is not answering. Open it again on the device that runs it.'); }
+  if (!reply.ok) throw new Error((await reply.text()).trim() || 'That did not work.');
+}
+const quietly = (what, more = {}) => ask('do', JSON.stringify({ do: what, ...more }));
+const send = (what, more) => quietly(what, more).catch(e => say(e.message));
+
+let toastTimer;
+function say(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 5000); }
+
+// Presses go one after another, so they arrive in order; a slow TV drops repeats rather than piling them up.
+let line = Promise.resolve(), waiting = 0;
+function key(name, how = '', repeat = false) {
+  if (repeat && waiting > 2) return;
+  waiting++;
+  line = line.then(() => send('key', { name, how })).finally(() => waiting--);
+}
+const buzz = () => { try { navigator.vibrate && navigator.vibrate(12); } catch {} };
+window.remoteKey = name => { if (state.phase !== 'ready') return false; key(name, '', true); return true; };
+
+for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]) {
+  const b = document.createElement('button');
+  b.className = 'key'; b.dataset.key = b.textContent = n; if (!n) b.style.gridColumn = 2;
+  $('digits').append(b);
+}
+all('[data-key]').forEach(b => {
+  let timer, held = false;
+  const name = b.dataset.key, repeats = 'repeat' in b.dataset, end = () => { clearTimeout(timer); clearInterval(timer); b.classList.remove('down'); };
+  b.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    b.setPointerCapture(e.pointerId); b.classList.add('down'); buzz(); held = false; clearTimeout(timer);
+    if (repeats) { key(name); timer = setTimeout(() => { timer = setInterval(() => key(name, '', true), 150); }, 420); }
+    else if (name === 'ok' && state.can.hold) timer = setTimeout(() => { held = true; buzz(); key('ok', 'hold'); }, 550);
+  });
+  b.addEventListener('pointerup', () => { const was = b.classList.contains('down'); end(); if (was && !repeats && !held) key(name); });
+  b.addEventListener('pointercancel', end); b.addEventListener('lostpointercapture', end);
+  b.addEventListener('click', e => { if (!e.detail) key(name); }); // from a keyboard or a screen reader
+  b.addEventListener('contextmenu', e => e.preventDefault());
+});
+
+// The touchpad: a pointer on LG, swipes that press the arrows elsewhere.
+{
+  const pad = $('pad'), fingers = new Map();
+  let start, moved, timer, held, owed = { x: 0, y: 0 }, sending = false, two = false;
+  async function flush() {
+    if (sending) return;
+    sending = true;
+    while (Math.trunc(owed.x) || Math.trunc(owed.y)) {
+      const dx = Math.trunc(owed.x), dy = Math.trunc(owed.y); owed.x -= dx; owed.y -= dy;
+      try { await quietly('touch', { name: two ? 'scroll' : 'move', dx, dy }); } catch (e) { say(e.message); owed = { x: 0, y: 0 }; }
+    }
+    sending = false;
+  }
+  pad.addEventListener('pointerdown', e => {
+    pad.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); pad.classList.add('down');
+    if (fingers.size > 1) { two = true; moved = true; clearTimeout(timer); return; }
+    two = false; moved = false; held = false; start = { x: e.clientX, y: e.clientY }; owed = { x: 0, y: 0 };
+    if (state.can.hold) timer = setTimeout(() => { if (!moved) { held = true; buzz(); key('ok', 'hold'); } }, 600);
+  });
+  pad.addEventListener('pointermove', e => {
+    const last = fingers.get(e.pointerId); if (!last) return;
+    const dx = e.clientX - last.x, dy = e.clientY - last.y; last.x = e.clientX; last.y = e.clientY;
+    if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 9) return;
+    if (!moved) { moved = true; clearTimeout(timer); }
+    if (state.can.pointer) {
+      const speed = Math.hypot(dx, dy), gain = two ? -.4 / fingers.size : 1.4 + Math.min(speed, 24) / 9;
+      owed.x += two ? 0 : dx * gain; owed.y += dy * gain; flush(); return;
+    }
+    if (two) return;
+    const x = e.clientX - start.x, y = e.clientY - start.y, step = 46;
+    if (Math.max(Math.abs(x), Math.abs(y)) < step) return;
+    const across = Math.abs(x) > Math.abs(y);
+    key(across ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up'), '', true); buzz();
+    start = { x: e.clientX, y: e.clientY };
+  });
+  const up = e => {
+    if (!fingers.delete(e.pointerId)) return;
+    if (!fingers.size) { pad.classList.remove('down'); clearTimeout(timer); if (e.type === 'pointerup' && !moved && !held) { buzz(); state.can.pointer ? send('touch', { name: 'click' }) : key('ok'); } }
+  };
+  pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
+}
+
+// A computer's own keys work too.
+const typedKeys = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', Escape: 'back', Backspace: 'back', Home: 'home', '+': 'volup', '=': 'volup', '-': 'voldown', m: 'mute', ' ': 'play' };
+addEventListener('keydown', e => {
+  if (state.phase !== 'ready' || document.querySelector('dialog[open]') || /INPUT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('button:focus-visible')) return;
+  const name = typedKeys[e.key] || (/^\d$/.test(e.key) ? e.key : ''); if (!name) return;
+  e.preventDefault(); key(name, '', e.repeat);
+});
+
+function put(id, text) { const e = $(id); if (e.textContent !== text) e.textContent = text; e.hidden = !text; }
+function fill(id, data, build) { // only when it changed, so nothing moves under a finger
+  const now = JSON.stringify(data); if ($(id).dataset.drawn === now) return;
+  $(id).dataset.drawn = now; $(id).replaceChildren(...data.map(build));
+}
+function draw() {
+  const s = state, tv = s.tvs.find(t => t.id === s.current), ready = s.phase === 'ready';
+  if (host && host.connected) host.connected(ready); // so the phone's volume buttons know whose volume to change
+  $('list').hidden = !!tv; $('remote').hidden = !tv;
+  // the list
+  $('spin').style.display = s.searching ? '' : 'none'; $('search').hidden = s.searching;
+  fill('tvs', s.tvs, t => {
+    const li = document.createElement('li'), row = document.createElement('button'), b = document.createElement('b'), about = document.createElement('span');
+    row.className = 'row'; b.textContent = t.name || t.model || kinds[t.kind]; about.className = 'quiet';
+    about.textContent = [kinds[t.kind], t.kind === 'infrared' ? '' : t.model, t.paired ? (t.near ? 'Ready to use' : 'Off or away') : 'New'].filter(Boolean).join(' · ');
+    row.append(b, about); row.onclick = () => send('select', { id: t.id }); li.append(row);
+    if (t.paired) { const f = document.createElement('button'); f.className = 'plain'; f.textContent = 'Forget'; f.setAttribute('aria-label', 'Forget ' + b.textContent); f.onclick = () => send('forget', { id: t.id }); li.append(f); }
+    return li;
+  });
+  put('none', s.tvs.length ? '' : s.searching || !heard ? 'Looking for TVs on this network…' : 'No TVs found. Check that the TV is on, and on the same Wi-Fi as this device rather than a guest network.');
+  $('irRow').hidden = !s.brands.length; $('shareRow').hidden = !s.canShare;
+  $('shareNow').textContent = s.share && s.share.address ? 'On, at ' + s.share.address : 'Open the remote in its browser';
+  if (s.share) { put('shareAddress', s.share.address || 'Connect this device to Wi-Fi first'); put('shareCode', s.share.code); }
+  fill('brands', s.brands, name => { const b = document.createElement('button'); b.className = 'soft'; b.textContent = name; b.onclick = () => { $('irBox').close(); send('infrared', { text: name }); }; return b; });
+  if (!tv) { typed = null; return; }
+  // the remote
+  $('tvName').textContent = tv.name || kinds[tv.kind];
+  put('status', { connecting: 'Connecting…', allow: 'Waiting for the TV', code: 'Waiting for the code', lost: 'Not connected' }[s.phase] || (tv.kind === 'infrared' ? 'Point the phone at the TV' : s.asleep ? 'Standby' : 'Connected'));
+  $('power').disabled = s.phase === 'code' || s.phase === 'allow';
+  const text = ready ? '' : s.message, error = s.error;
+  $('card').hidden = !(text || error || s.phase === 'code' || s.phase === 'lost' || s.phase === 'allow');
+  put('cardText', text); put('cardError', error);
+  const coding = s.phase === 'code';
+  if (coding && $('codeForm').hidden) { $('code').value = ''; setTimeout(() => $('code').focus()); }
+  $('codeForm').hidden = !coding; $('lost').hidden = s.phase !== 'lost'; $('allow').hidden = s.phase !== 'allow';
+  $('wake').hidden = tv.kind === 'infrared' || !tv.paired;
+  $('keys').hidden = !ready;
+  const can = s.can, only = can.onlyKeys;
+  document.querySelector('[data-tab=pad]').hidden = only; document.querySelector('[data-tab=digits]').hidden = only || tv.kind === 'roku';
+  if (only || tab === 'digits' && tv.kind === 'roku') tab = 'ring';
+  document.querySelector('.tabs').hidden = only;
+  for (const b of all('[data-tab]')) { b.setAttribute('aria-selected', b.dataset.tab === tab); $(b.dataset.tab).hidden = b.dataset.tab !== tab; }
+  $('padHelp').textContent = can.pointer ? 'Slide to move the pointer. Tap to choose, two fingers to scroll.' : 'Swipe to move, tap for OK.';
+  $('keyboard').hidden = $('mic').hidden = only; $('apps').hidden = !s.apps.length; $('channel').style.visibility = can.channels ? '' : 'hidden';
+  for (const name of ['rewind', 'play', 'forward', 'guide']) document.querySelector(`[data-key=${name}]`).hidden = only;
+  document.querySelector('[data-key=guide]').hidden = only || tv.kind === 'roku'; document.querySelector('[data-key=source]').hidden = false;
+  $('volume').textContent = !s.volume || !s.volume.max ? 'Volume' : s.volume.muted ? 'Muted' : 'Volume ' + s.volume.level;
+  $('mute').lastElementChild.textContent = s.volume && s.volume.muted ? 'Unmute' : 'Mute';
+  fill('apps', s.apps, a => { const b = document.createElement('button'); b.textContent = a.name; b.onclick = () => { buzz(); send('open', { id: a.id }); }; return b; });
+  if (typed !== null && s.typing > typed && !$('typeBox').open) { $('keyboard').classList.add('wanted'); setTimeout(() => $('keyboard').classList.remove('wanted'), 6000); }
+  typed = s.typing;
+}
+
+function openTyping(help) {
+  $('typeHelp').textContent = help || (state.can.replaces ? 'Open a text box on the TV first. What you send replaces what is there.' : 'Open a text box on the TV first.');
+  $('erase').hidden = !!state.can.replaces; $('typeBox').showModal(); $('text').focus();
+}
+all('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); });
+all('.close').forEach(b => b.onclick = () => b.closest('dialog').close());
+all('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
+$('keyboard').onclick = () => openTyping();
+$('typeForm').onsubmit = e => { e.preventDefault(); const text = $('text').value; if (!text) return; line = line.then(() => quietly('text', { text })).then(() => { if (!state.can.replaces) $('text').value = ''; }, e => say(e.message)); };
+$('erase').onclick = () => key('backspace'); $('enter').onclick = () => key('enter');
+$('search').onclick = () => send('search'); $('toList').onclick = () => { stopTalking(); send('leave'); };
+$('add').onclick = () => { $('addError').textContent = ''; $('addBox').showModal(); };
+$('addForm').onsubmit = async e => {
+  e.preventDefault(); $('addGo').disabled = true; $('addGo').textContent = 'Looking…'; $('addError').textContent = '';
+  try { await quietly('add', { text: $('ip').value.trim() }); $('addBox').close(); } catch (e) { $('addError').textContent = e.message; }
+  $('addGo').disabled = false; $('addGo').textContent = 'Connect';
+};
+$('ir').onclick = () => $('irBox').showModal();
+$('share').onclick = async () => { try { await quietly('share', { on: true }); $('shareBox').showModal(); } catch (e) { say(e.message); } };
+$('shareOff').onclick = () => { $('shareBox').close(); send('share', { on: false }); };
+$('codeForm').onsubmit = e => { e.preventDefault(); if ($('code').value.trim()) send('code', { text: $('code').value }); };
+all('.giveUp').forEach(b => b.onclick = () => send('leave'));
+$('wake').onclick = () => send('wake'); $('retry').onclick = () => send('retry');
+
+// The way back to casting, where there is one.
+if (host || desktop) all('.leave').forEach(b => { b.hidden = false; b.onclick = () => host ? host.close() : location.href = '/#' + token; });
+window.remoteBack = () => { // Android's back button
+  const open = document.querySelector('dialog[open]'); if (open) { open.close(); return true; }
+  if (state.current) { send('leave'); return true; }
+  return false;
+};
+
+// Voice: the microphone's sound, brought down to what the TV wants (16-bit, 8 kHz), sent while speaking.
+let talk = null;
+async function startTalking() {
+  if (!state.can.voice || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    openTyping("Open a search box on the TV, then use the microphone key on this device's keyboard and press Send."); return;
+  }
+  const t = talk = { parts: [], started: false, sending: Promise.resolve(), quiet: 0, spoke: false, since: 0, done: false };
+  $('mic').classList.add('listening'); $('mic').lastElementChild.textContent = 'Wait…';
+  try {
+    t.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    if (t.done) { t.stream.getTracks().forEach(x => x.stop()); return; }
+    await ask('voice?do=start'); t.started = true;
+    if (t.done) { ask('voice?do=end').catch(() => {}); return; }
+    t.audio = new AudioContext(); await t.audio.resume();
+    const from = t.audio.createMediaStreamSource(t.stream), work = t.audio.createScriptProcessor(4096, 1, 1), ratio = t.audio.sampleRate / 8000;
+    let at = 0, sum = 0, count = 0; t.since = Date.now();
+    work.onaudioprocess = e => {
+      const input = e.inputBuffer.getChannelData(0); let loud = 0;
+      for (const v of input) { loud += v * v; sum += v; count++; if (++at >= ratio) { t.parts.push(Math.max(-1, Math.min(1, sum / count)) * 32767); at -= ratio; sum = count = 0; } }
+      loud = Math.sqrt(loud / input.length); if (loud > .015) { t.spoke = true; t.quiet = 0; } else t.quiet += input.length / t.audio.sampleRate;
+      if (t.parts.length >= 4096) pour(t);
+      if (t.spoke && t.quiet > 1.4 || Date.now() - t.since > 12000) stopTalking();
+    };
+    from.connect(work); work.connect(t.audio.destination);
+    $('mic').lastElementChild.textContent = 'Listening';
+  } catch (e) {
+    say(e.name === 'NotAllowedError' ? 'Allow the microphone to use voice.' : e.name === 'NotFoundError' ? 'This device has no microphone.' : e.message); stopTalking();
+  }
+}
+function pour(t) {
+  if (!t.parts.length) return;
+  const sound = Int16Array.from(t.parts); t.parts = [];
+  t.sending = t.sending.then(() => ask('voice', sound.buffer)).catch(e => { if (!t.done) { say(e.message); stopTalking(); } });
+}
+function stopTalking() {
+  const t = talk; if (!t) return;
+  talk = null; t.done = true; pour(t);
+  if (t.stream) t.stream.getTracks().forEach(x => x.stop()); if (t.audio) t.audio.close();
+  if (t.started) t.sending.then(() => ask('voice?do=end')).catch(() => {});
+  $('mic').classList.remove('listening'); $('mic').lastElementChild.textContent = 'Voice';
+}
+$('mic').onclick = () => talk ? stopTalking() : startTalking();
+
+let lost;
+function listen() {
+  const events = new EventSource(url('state'));
+  events.onmessage = e => { clearTimeout(lost); lost = null; state = JSON.parse(e.data); heard = true; draw(); };
+  events.onerror = () => {
+    if (!lost) lost = setTimeout(() => say('TrickCast is not answering. Open it again on the device that runs it.'), 4000);
+    if (events.readyState === 2) setTimeout(listen, 3000);
+  };
+}
+listen();
+</script>
+</html>

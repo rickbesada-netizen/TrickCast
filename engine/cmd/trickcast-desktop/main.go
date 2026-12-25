@@ -1,5 +1,6 @@
-// trickcast-desktop is TrickCast for Windows: it shows this computer's screen on
-// Chromecast, Apple TV and AirPlay TVs, or in a browser. Its window is a page it
+// trickcast-desktop is TrickCast for computers. On Windows it shows the screen on
+// Chromecast, Apple TV and AirPlay TVs, or in a browser; everywhere it plays files
+// on Chromecasts and is a remote for TVs. Its window is a page it
 // serves to this computer only.
 package main
 
@@ -16,7 +17,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
+
+	"doubletake/internal/remote"
 )
 
 //go:embed window.html
@@ -43,8 +47,19 @@ func main() {
 	host := listener.Addr().String()
 	a := newApp(folder)
 	quit := make(chan struct{}, 1)
+	name, _ := os.Hostname()
+	hub := remote.New(folder, "TrickCast on "+strings.TrimSuffix(name, ".local"), nil)
+	defer hub.Close()
 
 	mux := http.NewServeMux()
+	remotes := http.StripPrefix("/remote", hub.Handler())
+	mux.HandleFunc("/remote/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/remote/state" { // the window is open while it shows the remote too
+			_, leave := a.watch()
+			defer leave()
+		}
+		remotes.ServeHTTP(w, r)
+	})
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
@@ -80,7 +95,7 @@ func main() {
 	server := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		given := r.URL.Query().Get("t")
 		// The token keeps other programs and web pages out; the host check stops DNS tricks.
-		if r.Host != host || r.URL.Path != "/" && subtle.ConstantTimeCompare([]byte(given), []byte(token)) != 1 {
+		if r.Host != host || r.URL.Path != "/" && r.URL.Path != "/remote/" && subtle.ConstantTimeCompare([]byte(given), []byte(token)) != 1 {
 			http.Error(w, "not allowed", http.StatusForbidden)
 			return
 		}

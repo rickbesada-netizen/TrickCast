@@ -90,6 +90,7 @@ fun App(discovery: Discovery, actions: Actions) {
         ) {
             if (state.error.isNotEmpty()) item { ErrorCard(state.error) }
             if (state.phase != Phase.IDLE) item { NowCasting(state) }
+            item { ScreenRow("TV remote", "Control a TV from this phone, without its own remote") { actions.openRemote() } }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Screens nearby", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)

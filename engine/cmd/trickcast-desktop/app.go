@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -56,6 +57,7 @@ type state struct {
 	Devices     []device `json:"devices"`
 	Settings    settings `json:"settings"`
 	Forgotten   bool     `json:"forgotten"`
+	CanMirror   bool     `json:"canMirror"`
 }
 
 type command struct {
@@ -94,6 +96,7 @@ func (a *app) snapshot() state {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := a.now
+	s.CanMirror = runtime.GOOS == "windows"
 	s.Devices = make([]device, 0, len(a.devices))
 	for _, d := range a.devices {
 		s.Devices = append(s.Devices, d)

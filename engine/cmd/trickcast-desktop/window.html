@@ -74,12 +74,13 @@
     <label id="volumeBox">TV volume<input type="range" id="volume" min="0" max="1" step="0.02" value="0.5"></label>
     <div class="buttons"><button class="main" id="stop" data-do="stop">Stop</button><button class="second" id="pause">Pause</button></div>
   </section>
+  <ul style="margin-top:14px"><li><button class="row" id="remote"><b>TV remote</b><span class="quiet">Control a Google TV, Samsung, LG or Roku from here</span></button></li></ul>
   <div class="bar"><h2>Screens nearby</h2><button id="search">Search again</button></div>
   <p id="none" class="quiet"></p>
   <ul id="devices"></ul>
   <div class="bar"><h2>Other ways</h2></div>
   <ul>
-    <li><button class="row" id="browser"><b>Any web browser</b><span class="quiet">Fire TV, consoles, tablets: open an address and type a code. Picture only.</span></button></li>
+    <li id="browserRow"><button class="row" id="browser"><b>Any web browser</b><span class="quiet">Fire TV, consoles, tablets: open an address and type a code. Picture only.</span></button></li>
     <li><button class="row" id="add"><b>Add by IP address</b><span class="quiet">For a TV that does not show up</span></button></li>
   </ul>
 </main>
@@ -90,6 +91,7 @@
     <button class="main" id="mirror">Mirror this computer's screen</button>
     <button class="second" id="file">Play a video, photo or song</button>
   </div>
+  <p id="noMirror" class="quiet" style="margin-top:14px" hidden>TrickCast mirrors the screen only from Windows and Android. A Mac can use its own Screen Mirroring, in Control Center.</p>
   <form id="linkForm"><label class="field">Or a direct link to a video file<input id="link" type="url" placeholder="https://" autocomplete="off"></label>
     <div class="end"><button type="button" class="close">Cancel</button><button class="second" id="playLink">Play link</button></div></form>
   <div class="end" id="deviceEnd"><button class="close">Cancel</button></div>
@@ -142,6 +144,7 @@ function draw() {
     if (!seeking) { $('position').max = s.duration || 1; $('position').value = s.position; put('at', clock(s.position)); }
     put('length', clock(s.duration || 0));
   }
+  $('browserRow').hidden = !s.canMirror;
   const looking = Date.now() - searchedAt < 8000;
   $('none').hidden = s.devices.length > 0;
   $('none').textContent = looking ? 'Looking for Chromecast, Apple TV and AirPlay screens…' : 'Nothing found yet. Check that the TV is on and on the same network as this computer. If Windows asked about the firewall, allow TrickCast on private networks.';
@@ -170,6 +173,7 @@ function choose(d) {
   chosen = d; const cast = d.kind === 'cast';
   $('deviceName').textContent = d.name; $('deviceDetail').textContent = `${labels[d.kind]}, ${d.host}`;
   $('file').hidden = $('linkForm').hidden = !cast; $('deviceEnd').hidden = cast; $('link').value = '';
+  $('mirror').hidden = !state.canMirror; $('noMirror').hidden = state.canMirror || cast;
   $('device').showModal();
 }
 document.querySelectorAll('.close').forEach(b => b.onclick = () => b.closest('dialog').close());
@@ -187,6 +191,7 @@ $('addForm').onsubmit = e => {
 $('codeForm').onsubmit = e => { e.preventDefault(); if ($('codeText').value.trim()) { $('code').close(); state.codeNeeded = ''; send('code', { text: $('codeText').value }); } };
 const giveUp = () => { $('code').close(); state.codeNeeded = ''; send('code', { text: '' }); };
 $('codeCancel').onclick = giveUp; $('code').oncancel = e => { e.preventDefault(); giveUp(); };
+$('remote').onclick = () => location.href = '/remote/#' + token;
 $('search').onclick = () => { searchedAt = Date.now(); send('search'); };
 $('openSettings').onclick = () => $('settings').showModal();
 $('settings').onchange = () => { const next = {}; for (const box of document.querySelectorAll('#settings input')) next[box.name] = box.checked; send('settings', { settings: next }); };

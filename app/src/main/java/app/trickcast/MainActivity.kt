@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
             pickFile.launch(arrayOf("video/*", "image/*", "audio/*"))
         }
         override fun playLink(device: Device, link: String) = CastService.play(this@MainActivity, device, Uri.parse(link))
+        override fun openRemote() = startActivity(Intent(this@MainActivity, RemoteActivity::class.java))
         override fun openWirelessDisplay(): Boolean {
             for (action in listOf("android.settings.CAST_SETTINGS", "android.settings.WIFI_DISPLAY_SETTINGS")) {
                 if (runCatching { startActivity(Intent(action)) }.isSuccess) return true
@@ -85,5 +86,6 @@ interface Actions {
     fun mirror(device: Device)
     fun playFile(device: Device)
     fun playLink(device: Device, link: String)
+    fun openRemote()
     fun openWirelessDisplay(): Boolean
 }

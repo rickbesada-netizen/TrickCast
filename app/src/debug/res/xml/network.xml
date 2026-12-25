@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lets the phone tests, which run inside the app, open plain-HTTP pages. -->
+<network-security-config><base-config cleartextTrafficPermitted="true" /></network-security-config>

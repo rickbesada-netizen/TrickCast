@@ -10,3 +10,9 @@ logcat.txt
 TrickCast.exe
 receiver.exe
 *.syso
+remote-tv.log
+ios/TrickCast.xcodeproj/
+ios/Tvremote.xcframework/
+ios/build/
+ios/Info.plist
+__pycache__/

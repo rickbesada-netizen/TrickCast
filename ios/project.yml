@@ -1,0 +1,32 @@
+# The iPhone app is the TV remote only. XcodeGen turns this into an Xcode project; see tools/build_ios.sh.
+name: TrickCast
+options: { bundleIdPrefix: app.trickcast, deploymentTarget: { iOS: "15.0" } }
+targets:
+  TrickCast:
+    type: application
+    platform: iOS
+    sources: [Sources, Assets.xcassets]
+    dependencies:
+      - framework: Tvremote.xcframework
+        embed: false
+      - sdk: libresolv.tbd
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.trickcast.remote
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "5.0"
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: TrickCast
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSLocalNetworkUsageDescription: TrickCast finds and controls the TVs on your Wi-Fi.
+        NSMicrophoneUsageDescription: Sends your voice to the TV when you press Voice.
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
