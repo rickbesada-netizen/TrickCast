@@ -50,10 +50,12 @@ jobs:
         with: { name: TrickCast-apple, path: "TrickCast-*", if-no-files-found: ignore }
       - name: Publish the latest build
         if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          files: |
-            TrickCast-Mac.zip
-            update-mac.json
-            TrickCast-iPhone.ipa
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: | # the description last, so that nobody is offered a file that is not there yet
+          for file in TrickCast-iPhone.ipa TrickCast-Mac.zip update-mac.json; do
+            for try in 1 2 3 4; do
+              gh release upload latest "$file" --clobber && continue 2
+              sleep 15
+            done
+            exit 1
+          done
