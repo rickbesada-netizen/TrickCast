@@ -9,8 +9,32 @@ adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 ./gradlew --no-daemon connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
 result=$?
+# Has the phone update itself to a newer build, by pressing what a person would.
+if [ $result = 0 ]; then
+  installed() { adb shell dumpsys package app.trickcast | grep -oE 'versionCode=[0-9]+' | head -1; }
+  (cd /tmp/updates && python3 -m http.server 8998 > /dev/null 2>&1) & page=$!
+  adb shell appops set app.trickcast REQUEST_INSTALL_PACKAGES allow
+  adb shell am force-stop app.trickcast
+  before=$(installed); echo "before the update: $before"
+  adb shell monkey -p app.trickcast -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+  result=1
+  for try in $(seq 40); do
+    sleep 2
+    now=$(installed); [ -n "$now" ] && [ "$now" != "$before" ] && { echo "after the update: $now"; result=0; break; }
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    spot=$(adb shell cat /sdcard/ui.xml | python3 -c "
+import re, sys
+for node in re.findall(r'<node [^>]*>', sys.stdin.read()):
+    if re.search(r'text=\"Update\"', node, re.I):
+        a, b, c, d = map(int, re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node).groups()); print((a + c) // 2, (b + d) // 2); break")
+    [ -n "$spot" ] && { [ -f shot9 ] || { touch shot9; adb exec-out screencap -p > 9-update.png; }; adb shell input tap $spot; }
+  done
+  [ $result = 0 ] || { echo "the phone did not update itself"; adb exec-out screencap -p > 9-stuck.png; }
+  kill $page
+fi
 adb logcat -d > logcat.txt
 adb pull /sdcard/shots screenshots || true
+mv 9-*.png screenshots/ 2>/dev/null
 # Small copies in the log, so the run can be looked at without downloading anything.
 for shot in $(find screenshots -name '*.png' | sort); do
   echo "SHOT $(basename "$shot") $(convert "$shot" -resize 400x -quality 60 jpg:- | base64 -w0)"

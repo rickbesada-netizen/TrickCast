@@ -23,8 +23,8 @@ jobs:
       - name: Test the engine
         working-directory: engine
         run: |
-          go vet -tags no_gstreamer ./trickcast ./tvremote ./internal/gcast ./internal/browser ./internal/remote ./cmd/trickcast-desktop
-          go test -tags no_gstreamer ./internal/gcast ./internal/browser ./trickcast ./internal/desktop ./internal/airplay
+          go vet -tags no_gstreamer ./trickcast ./tvremote ./internal/gcast ./internal/browser ./internal/remote ./internal/updater ./cmd/trickcast-desktop
+          go test -tags no_gstreamer ./internal/updater ./internal/gcast ./internal/browser ./trickcast ./internal/desktop ./internal/airplay
           go build -tags no_gstreamer -o /tmp/receiver ./cmd/doubletake-test-receiver
       - name: Control simulated TVs
         run: |
@@ -38,17 +38,28 @@ jobs:
         run: |
           mkdir -p ../dist
           for arch in amd64 arm64; do
-            CGO_ENABLED=0 GOARCH=$arch go build -trimpath -tags no_gstreamer -ldflags "-s -w" -o /tmp/linux-$arch/TrickCast ./cmd/trickcast-desktop
+            CGO_ENABLED=0 GOARCH=$arch go build -trimpath -tags no_gstreamer -ldflags "-s -w -X main.buildNumber=$GITHUB_RUN_NUMBER" -o /tmp/linux-$arch/TrickCast ./cmd/trickcast-desktop
           done
           tar -C /tmp/linux-amd64 -czf ../dist/TrickCast-Linux.tar.gz TrickCast
           tar -C /tmp/linux-arm64 -czf ../dist/TrickCast-Linux-ARM.tar.gz TrickCast
           python3 ../tools/desktop_test.py /tmp/linux-amd64/TrickCast
+          python3 ../tools/describe_update.py linux-amd64 ../dist/TrickCast-Linux.tar.gz ../dist
+          python3 ../tools/describe_update.py linux-arm64 ../dist/TrickCast-Linux-ARM.tar.gz ../dist
+          newer=$((GITHUB_RUN_NUMBER + 1)); mkdir -p /tmp/newer
+          CGO_ENABLED=0 go build -trimpath -tags no_gstreamer -ldflags "-s -w -X main.buildNumber=$newer" -o /tmp/newer/TrickCast ./cmd/trickcast-desktop
+          tar -C /tmp/newer -czf /tmp/newer/TrickCast-Linux.tar.gz TrickCast
+          python3 ../tools/update_test.py linux-amd64 /tmp/linux-amd64/TrickCast /tmp/newer/TrickCast-Linux.tar.gz $newer
       - name: Build the engine for Android
         run: tools/build_engine.sh
       - name: Build the app
         env:
           TRICKCAST_KEY_PASSWORD: ${{ secrets.TRICKCAST_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon --stacktrace assembleRelease assembleDebug assembleDebugAndroidTest
+        run: |
+          newer=$((GITHUB_RUN_NUMBER + 1)); mkdir -p /tmp/updates
+          GITHUB_RUN_NUMBER=$newer ./gradlew --no-daemon --stacktrace assembleDebug
+          cp app/build/outputs/apk/debug/*.apk /tmp/updates/TrickCast.apk
+          python3 tools/describe_update.py android /tmp/updates/TrickCast.apk /tmp/updates $newer
+          ./gradlew --no-daemon --stacktrace assembleRelease assembleDebug assembleDebugAndroidTest
       - name: Allow the emulator to use hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -82,7 +93,7 @@ jobs:
           if-no-files-found: ignore
       - name: Name the download
         if: github.ref == 'refs/heads/main'
-        run: mkdir -p dist && cp app/build/outputs/apk/release/*.apk dist/TrickCast.apk
+        run: mkdir -p dist && cp app/build/outputs/apk/release/*.apk dist/TrickCast.apk && python3 tools/describe_update.py android dist/TrickCast.apk dist
       - name: Publish the latest build
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
@@ -95,6 +106,7 @@ jobs:
             dist/TrickCast.apk
             dist/TrickCast-Linux.tar.gz
             dist/TrickCast-Linux-ARM.tar.gz
+            dist/update-*.json
 
   windows:
     runs-on: windows-2025
@@ -126,7 +138,7 @@ jobs:
         run: |
           (cd cmd/trickcast-desktop && windres trickcast.rc -O coff -o resource_windows_amd64.syso)
           go vet -tags no_gstreamer ./cmd/trickcast-desktop ./internal/desktop
-          go build -trimpath -tags no_gstreamer -ldflags "-s -w -H windowsgui" -o ../TrickCast.exe ./cmd/trickcast-desktop
+          go build -trimpath -tags no_gstreamer -ldflags "-s -w -H windowsgui -X main.buildNumber=$GITHUB_RUN_NUMBER" -o ../TrickCast.exe ./cmd/trickcast-desktop
           go build -tags no_gstreamer -o ../receiver.exe ./cmd/doubletake-test-receiver
           echo "It needs:"; objdump -p ../TrickCast.exe | grep 'DLL Name' | sort
           if objdump -p ../TrickCast.exe | grep -iE 'DLL Name: (lib|zlib)'; then echo "it needs a library that Windows does not have"; exit 1; fi
@@ -138,6 +150,12 @@ jobs:
         run: python tools/windows_test.py TrickCast.exe receiver.exe
       - name: Open the TV remote in it
         run: python tools/desktop_test.py TrickCast.exe
+      - name: Update it to a newer one
+        run: |
+          newer=$((GITHUB_RUN_NUMBER + 1)); mkdir newer
+          (cd engine && go build -trimpath -tags no_gstreamer -ldflags "-s -w -H windowsgui -X main.buildNumber=$newer" -o ../newer/TrickCast.exe ./cmd/trickcast-desktop)
+          python tools/update_test.py windows TrickCast.exe newer/TrickCast.exe $newer
+          python tools/describe_update.py windows TrickCast.exe .
       - name: Open the window
         shell: powershell
         run: |
@@ -160,4 +178,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          files: TrickCast.exe
+          files: |
+            TrickCast.exe
+            update-windows.json

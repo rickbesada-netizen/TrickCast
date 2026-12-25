@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
         target?.let { outState.putStringArray("target", arrayOf(it.kind.name, it.name, it.host, it.port.toString(), it.id)) }
     }
 
-    override fun onStart() { super.onStart(); discovery.start() }
+    override fun onStart() { super.onStart(); discovery.start(); Updates.check(asked = false) }
     override fun onStop() { discovery.stop(); super.onStop() }
 
     private val actions = object : Actions {

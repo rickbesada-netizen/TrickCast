@@ -21,6 +21,14 @@ jobs:
         run: |
           tools/build_mac.sh
           python3 tools/desktop_test.py build-mac/TrickCast.app/Contents/MacOS/TrickCast
+          python3 tools/describe_update.py mac TrickCast-Mac.zip .
+      - name: Update it to a newer one
+        run: |
+          mkdir -p /tmp/published && mv TrickCast-Mac.zip /tmp/published/ && ditto build-mac/TrickCast.app /tmp/older/TrickCast.app
+          newer=$((GITHUB_RUN_NUMBER + 1))
+          GITHUB_RUN_NUMBER=$newer tools/build_mac.sh
+          python3 tools/update_test.py mac /tmp/older/TrickCast.app TrickCast-Mac.zip $newer
+          mv /tmp/published/TrickCast-Mac.zip .
       - name: Build the iPhone remote
         run: |
           brew install -q xcodegen
@@ -47,4 +55,5 @@ jobs:
           tag_name: latest
           files: |
             TrickCast-Mac.zip
+            update-mac.json
             TrickCast-iPhone.ipa

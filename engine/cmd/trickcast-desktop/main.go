@@ -40,6 +40,19 @@ func main() {
 	}
 	token := hex.EncodeToString(raw)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	// After an update, take over the address and so the window of the one before.
+	carryOn := false
+	if before, was, ok := strings.Cut(os.Getenv("TRICKCAST_CARRY_ON"), "/"); ok && err == nil {
+		for range 40 {
+			if taken, err := net.Listen("tcp", before); err == nil {
+				_ = listener.Close()
+				listener, token, carryOn = taken, was, true
+				break
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+	}
+	_ = os.Unsetenv("TRICKCAST_CARRY_ON")
 	if err != nil {
 		tellUser("TrickCast could not start: " + err.Error())
 		return
@@ -103,10 +116,21 @@ func main() {
 	})}
 	go func() { _ = server.Serve(listener) }()
 	go a.discover()
+	go a.keepChecking()
 
 	address := "http://" + host + "/#" + token
+	if carryOn {
+		for range 40 { // the open window finds its way back within seconds
+			if a.everWatched() {
+				break
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+	}
 	if os.Getenv("TRICKCAST_NO_WINDOW") != "" {
 		fmt.Println(address)
+	} else if carryOn && a.everWatched() {
+		log.Print("updated, in the same window")
 	} else if err := openWindow(address, filepath.Join(folder, "window")); err != nil {
 		tellUser("TrickCast could not open its window: " + err.Error())
 		return
@@ -121,8 +145,17 @@ func main() {
 			}
 		}
 	}()
-	<-quit
-	a.stopAndWait()
+	select {
+	case <-quit:
+		a.stopAndWait()
+	case <-a.restart:
+		a.stopAndWait()
+		hub.Close()
+		_ = server.Close()
+		if err := startAgain(host, token); err != nil {
+			tellUser("TrickCast is updated. Open it again.")
+		}
+	}
 }
 
 func dataFolder() string {

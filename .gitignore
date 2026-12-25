@@ -16,3 +16,6 @@ ios/Tvremote.xcframework/
 ios/build/
 ios/Info.plist
 __pycache__/
+shot9
+update-*.json
+newer/

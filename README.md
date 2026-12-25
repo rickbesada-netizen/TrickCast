@@ -29,6 +29,11 @@ share it with a browser on the same network, which is the easiest way to use it 
 
 A TV that is fully off can be turned on only if it listens for that on the network, often a setting on the TV.
 
+## Updates
+
+Every push to `main` publishes a build, with an `update-*.json` that describes it. TrickCast looks at that when it opens, and
+from **Settings, Check for updates**, then installs the new build itself when told to. The iPhone app cannot: Apple does not allow it.
+
 ## How it is built
 
 - `app/`: the Kotlin app. It finds screens, captures and encodes the phone's screen.

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Builds TrickCast-Mac.zip, an app for both kinds of Mac. Signed only for itself, so macOS asks before the first opening.
+# Builds TrickCast-Mac.zip, an app for both kinds of Mac. For a published build it needs GITHUB_RUN_NUMBER. Signed only for itself, so macOS asks before the first opening.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 app=build-mac/TrickCast.app
 rm -rf build-mac && mkdir -p $app/Contents/MacOS $app/Contents/Resources
 export MACOSX_DEPLOYMENT_TARGET=13.0
 for arch in arm64 amd64; do
-  (cd engine && CGO_ENABLED=1 GOOS=darwin GOARCH=$arch go build -trimpath -tags no_gstreamer -ldflags "-s -w" -o ../build-mac/$arch ./cmd/trickcast-desktop)
+  (cd engine && CGO_ENABLED=1 GOOS=darwin GOARCH=$arch go build -trimpath -tags no_gstreamer -ldflags "-s -w -X main.buildNumber=${GITHUB_RUN_NUMBER:-}" -o ../build-mac/$arch ./cmd/trickcast-desktop)
 done
 lipo -create -output $app/Contents/MacOS/TrickCast build-mac/arm64 build-mac/amd64
 set=build-mac/TrickCast.iconset; mkdir $set

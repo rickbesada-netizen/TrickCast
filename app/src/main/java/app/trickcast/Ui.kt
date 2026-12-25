@@ -89,7 +89,7 @@ fun App(discovery: Discovery, actions: Actions) {
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
         ) {
             if (state.error.isNotEmpty()) item { ErrorCard(state.error) }
-            if (state.phase != Phase.IDLE) item { NowCasting(state) }
+            if (state.phase != Phase.IDLE) item { NowCasting(state) } else item { UpdateCard() }
             item { ScreenRow("TV remote", "Control a TV from this phone, without its own remote") { actions.openRemote() } }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -138,6 +138,29 @@ private fun ScreenRow(title: String, detail: String, onClick: () -> Unit) {
         if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+/** Only there when there is something to install. */
+@Composable
+private fun UpdateCard() {
+    val context = LocalContext.current
+    val update by Updates.state.collectAsStateWithLifecycle()
+    val text = when (update.phase) {
+        Updates.Phase.AVAILABLE -> "Version ${update.version} is ready. TrickCast closes to install it, so open it again after."
+        Updates.Phase.DOWNLOADING -> "Downloading the update… ${update.percent}%"
+        Updates.Phase.INSTALLING -> "Installing the update…"
+        Updates.Phase.FAILED -> if (update.version.isEmpty()) return else update.error
+        else -> return
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(text, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+        if (update.phase == Updates.Phase.AVAILABLE) Button(onClick = { Updates.install(context) }) { Text("Update") }
+        if (update.phase == Updates.Phase.FAILED) Button(onClick = { Updates.check(asked = true) }) { Text("Try again") }
+    }
 }
 
 @Composable
@@ -322,6 +345,22 @@ private fun SettingsSheet(onClose: () -> Unit) {
             Toggle("Other Apple TV sound", "Try this if an Apple TV shows the picture but plays no sound.", settings.olderSound) { change(settings.copy(olderSound = it)) }
             TextButton(onClick = { runCatching { Trickcast.forgetPairings(CastService.pairings(context).path) }; forgotten = true },
                 Modifier.padding(top = 8.dp), enabled = !forgotten) { Text(if (forgotten) "AirPlay pairings forgotten" else "Forget AirPlay pairings") }
+            val update by Updates.state.collectAsStateWithLifecycle()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { Updates.check(asked = true) }, enabled = update.phase !in Updates.busy) { Text("Check for updates") }
+                Text(
+                    when (update.phase) {
+                        Updates.Phase.CHECKING -> "Checking…"
+                        Updates.Phase.NONE -> "You have the newest version."
+                        Updates.Phase.AVAILABLE -> "Version ${update.version} is ready."
+                        Updates.Phase.FAILED -> update.error
+                        else -> ""
+                    },
+                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (update.phase == Updates.Phase.AVAILABLE) Button(onClick = { onClose(); Updates.install(context) }) { Text("Update") }
+            }
             Text("Version ${BuildConfig.VERSION_NAME}. Free software under the GPL; AirPlay support comes from the doubletake project.",
                 Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

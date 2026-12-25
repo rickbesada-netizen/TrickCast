@@ -38,7 +38,8 @@
   input[type=range] { width: 100%; accent-color: var(--accent); margin: 8px 0 0; height: 24px; }
   .times { display: flex; justify-content: space-between; font-size: 13px; }
   .error { display: flex; align-items: center; gap: 8px; color: var(--bad); padding: 10px 6px 10px 18px; }
-  .error p { flex: 1; }
+  .error p, .news p { flex: 1; }
+  .news { display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 18px; }
   dialog { border: 1px solid var(--line); border-radius: 14px; padding: 24px; width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px); background: var(--back); color: var(--text); }
   dialog::backdrop { background: rgb(0 0 0 / .5); }
   dialog h2 { font-size: 19px; }
@@ -56,6 +57,7 @@
 </style>
 <main>
   <header><h1>TrickCast</h1><button id="openSettings">Settings</button></header>
+  <section id="news" class="card news" aria-live="polite" hidden><p id="newsText"></p><button class="main" id="update">Update</button></section>
   <section id="error" class="card error" role="alert" hidden><p></p><button data-do="dismiss">Dismiss</button></section>
   <section id="now" class="card" aria-live="polite" hidden>
     <p id="nowLabel"></p>
@@ -115,13 +117,14 @@
   <label class="setting"><input type="checkbox" name="sharpCast"><span><b>Sharper Chromecast picture</b><span class="quiet">Sends H.264. Turn off if the TV stays black.</span></span></label>
   <label class="setting"><input type="checkbox" name="olderSound"><span><b>Other Apple TV sound</b><span class="quiet">Try this if an Apple TV shows the picture but plays no sound.</span></span></label>
   <p style="margin-top:12px"><button class="second" id="forget">Forget AirPlay pairings</button></p>
-  <p class="quiet" style="margin-top:14px;font-size:13px">Free software under the GPL; AirPlay support comes from the doubletake project.</p>
+  <div style="display:flex;align-items:center;gap:12px;margin-top:12px"><button class="second" id="check">Check for updates</button><span id="checked" class="quiet" aria-live="polite"></span></div>
+  <p class="quiet" style="margin-top:14px;font-size:13px"><span id="version"></span> Free software under the GPL; AirPlay support comes from the doubletake project.</p>
   <div class="end"><button class="main close">Done</button></div>
 </dialog>
 <script>
 const $ = id => document.getElementById(id);
 const token = location.hash.slice(1), labels = { cast: 'Chromecast', airplay: 'AirPlay', browser: 'Browser' };
-let state = {}, chosen = null, searchedAt = Date.now(), seeking = false;
+let firstBuild = null, state = {}, chosen = null, searchedAt = Date.now(), seeking = false;
 const send = (what, more = {}) => fetch('/do?t=' + token, { method: 'POST', body: JSON.stringify({ do: what, ...more }) }).catch(() => {});
 const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, r = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`; };
 const put = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; e.hidden = !text; };
@@ -144,6 +147,13 @@ function draw() {
     if (!seeking) { $('position').max = s.duration || 1; $('position').value = s.position; put('at', clock(s.position)); }
     put('length', clock(s.duration || 0));
   }
+  if (firstBuild === null) firstBuild = s.build; else if (firstBuild !== s.build) { location.reload(); return; } // just updated
+  const u = s.update, fetching = u.phase === 'downloading' || u.phase === 'restarting', broken = u.phase === 'failed' && u.version;
+  $('news').hidden = busy || !(u.phase === 'available' || fetching || broken);
+  put('newsText', u.phase === 'available' ? `Version ${u.version} is ready to install.` : u.phase === 'downloading' ? `Downloading the update… ${Math.round(u.progress * 100)}%` : u.phase === 'restarting' ? 'Restarting TrickCast…' : broken ? u.error : '');
+  $('update').hidden = fetching; $('update').textContent = broken ? 'Try again' : 'Update';
+  $('check').disabled = u.phase === 'checking' || fetching || !s.build; $('version').textContent = s.build ? `Version ${s.version}.` : 'Test build.';
+  $('checked').textContent = { checking: 'Checking…', none: 'You have the newest version.', available: `Version ${u.version} is ready.`, failed: u.error }[u.phase] || '';
   $('browserRow').hidden = !s.canMirror;
   const looking = Date.now() - searchedAt < 8000;
   $('none').hidden = s.devices.length > 0;
@@ -195,6 +205,8 @@ $('remote').onclick = () => location.href = '/remote/#' + token;
 $('search').onclick = () => { searchedAt = Date.now(); send('search'); };
 $('openSettings').onclick = () => $('settings').showModal();
 $('settings').onchange = () => { const next = {}; for (const box of document.querySelectorAll('#settings input')) next[box.name] = box.checked; send('settings', { settings: next }); };
+$('check').onclick = () => send('check');
+$('update').onclick = () => send(state.update.phase === 'failed' ? 'check' : 'update');
 $('forget').onclick = () => send('forget');
 $('volume').onchange = e => send('volume', { number: +e.target.value });
 $('pause').onclick = () => send(state.playback === 'PAUSED' ? 'resume' : 'pause');

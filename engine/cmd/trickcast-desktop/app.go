@@ -17,6 +17,7 @@ import (
 
 	"doubletake/internal/airplay"
 	"doubletake/internal/desktop"
+	"doubletake/internal/updater"
 	"doubletake/trickcast"
 )
 
@@ -58,6 +59,9 @@ type state struct {
 	Settings    settings `json:"settings"`
 	Forgotten   bool     `json:"forgotten"`
 	CanMirror   bool     `json:"canMirror"`
+	Build       int      `json:"build"`
+	Version     string   `json:"version"`
+	Update      update   `json:"update"`
 }
 
 type command struct {
@@ -78,10 +82,17 @@ type app struct {
 	watched  bool
 	lastSeen time.Time
 	cast     *cast
+	update   update
+
+	updater  updater.Updater
+	updating sync.Mutex // guards release
+	release  *updater.Release
+	restart  chan struct{}
 }
 
 func newApp(folder string) *app {
-	a := &app{folder: folder, devices: map[string]device{}, watchers: map[chan struct{}]bool{}, lastSeen: time.Now()}
+	a := &app{folder: folder, devices: map[string]device{}, watchers: map[chan struct{}]bool{}, lastSeen: time.Now(),
+		updater: newUpdater(), restart: make(chan struct{}, 1)}
 	a.now = state{Phase: "idle", Settings: settings{FullHD: true, Sound: true}}
 	if text, err := os.ReadFile(a.settingsFile()); err == nil {
 		_ = json.Unmarshal(text, &a.now.Settings)
@@ -97,6 +108,8 @@ func (a *app) snapshot() state {
 	defer a.mu.Unlock()
 	s := a.now
 	s.CanMirror = runtime.GOOS == "windows"
+	s.Build, s.Update = a.updater.Build, a.update
+	s.Version = "1.0." + itoa(s.Build)
 	s.Devices = make([]device, 0, len(a.devices))
 	for _, d := range a.devices {
 		s.Devices = append(s.Devices, d)
@@ -226,6 +239,10 @@ func (a *app) do(c command) {
 		})
 	case "dismiss":
 		a.change(func(s *state) { s.Error = "" })
+	case "check":
+		go a.checkForUpdate(true)
+	case "update":
+		go a.installUpdate()
 	case "search":
 		a.mu.Lock()
 		clear(a.devices)

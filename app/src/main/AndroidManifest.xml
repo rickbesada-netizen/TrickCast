@@ -12,6 +12,10 @@
     <!-- Android asks for this to record what other apps play, which is how the sound is sent. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- To install its own updates. Android still checks that they come from the same maker. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <!-- The TV remote: voice to the TV, a tap you can feel, and the infrared light some phones have. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -43,6 +47,7 @@
             android:label="TV remote"
             android:theme="@style/Theme.TrickCast.Remote"
             android:windowSoftInputMode="adjustResize" />
+        <receiver android:name=".InstallResult" android:exported="false" />
         <service
             android:name=".CastService"
             android:exported="false"

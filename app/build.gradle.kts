@@ -15,6 +15,8 @@ android {
         val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
         versionCode = 1 + run
         versionName = "1.0.$run"
+        // Where builds are published; see Updates.kt.
+        buildConfigField("String", "UPDATES", "\"https://github.com/rickbesada-netizen/TrickCast/releases/download/latest/\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -32,6 +34,7 @@ android {
     } else null
 
     buildTypes {
+        debug { buildConfigField("String", "UPDATES", "\"http://10.0.2.2:8998/\"") } // the computer that runs the phone tests
         release {
             isMinifyEnabled = true
             isShrinkResources = true
