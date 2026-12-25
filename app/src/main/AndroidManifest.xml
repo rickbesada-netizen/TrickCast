@@ -38,9 +38,10 @@
         </activity>
         <activity
             android:name=".RemoteActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden"
             android:exported="false"
             android:label="TV remote"
+            android:theme="@style/Theme.TrickCast.Remote"
             android:windowSoftInputMode="adjustResize" />
         <service
             android:name=".CastService"

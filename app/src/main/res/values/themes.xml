@@ -2,4 +2,8 @@
     <style name="Theme.TrickCast" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#0F1115</item>
     </style>
+    <!-- The remote's page asks this theme whether to be light or dark. -->
+    <style name="Theme.TrickCast.Remote" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FAFAF8</item>
+    </style>
 </resources>
