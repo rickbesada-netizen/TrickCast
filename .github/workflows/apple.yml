@@ -1,0 +1,50 @@
+name: Mac and iPhone
+
+on:
+  push:
+    branches: [main]
+    paths: ['engine/**', 'ios/**', 'tools/**', '.github/workflows/apple.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apple:
+    runs-on: macos-15-intel # the Apple silicon ones are often all taken
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: engine/go.mod, cache-dependency-path: engine/go.sum }
+      - name: Build TrickCast for Mac
+        run: |
+          tools/build_mac.sh
+          python3 tools/desktop_test.py build-mac/TrickCast.app/Contents/MacOS/TrickCast
+      - name: Build the iPhone remote
+        run: |
+          brew install -q xcodegen
+          tools/build_ios.sh
+      - name: Open it on a simulated iPhone
+        run: |
+          (cd ios && xcodebuild -project TrickCast.xcodeproj -target TrickCast -configuration Debug -sdk iphonesimulator SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES -quiet)
+          phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for l in json.load(sys.stdin)['devices'].values() for d in l if 'iPhone' in d['name']))")
+          xcrun simctl boot "$phone"; xcrun simctl bootstatus "$phone"
+          xcrun simctl install "$phone" ios/build/Debug-iphonesimulator/TrickCast.app
+          xcrun simctl launch "$phone" app.trickcast.remote
+          sleep 25
+          xcrun simctl spawn "$phone" launchctl list | grep app.trickcast.remote || { echo "it closed by itself"; exit 1; }
+          xcrun simctl io "$phone" screenshot iphone.png
+          sips -Z 900 -s format jpeg -s formatOptions 60 iphone.png --out iphone.jpg > /dev/null
+          echo "SHOT iphone.png $(base64 < iphone.jpg | tr -d '\n')"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: TrickCast-apple, path: "TrickCast-*", if-no-files-found: ignore }
+      - name: Publish the latest build
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          files: |
+            TrickCast-Mac.zip
+            TrickCast-iPhone.ipa
