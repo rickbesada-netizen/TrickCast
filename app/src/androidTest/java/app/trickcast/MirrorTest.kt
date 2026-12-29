@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.media.ImageReader
 import android.media.MediaMetadataRetriever
+import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -131,6 +132,19 @@ class MirrorTest {
         return frame!!
     }
 
+    /** Reattaching the screen can send one black frame first, so it may take a second look; it must not stay black. */
+    private fun seenLit(name: String): Bitmap {
+        repeat(6) { attempt ->
+            val frame = seenByBrowser(name)
+            if (!isBlack(frame.getPixel(frame.width / 2, frame.height / 2)) || !isBlack(frame.getPixel(frame.width / 2, frame.height / 5))) {
+                Log.i("TrickCast", "$name seen at look ${attempt + 1}")
+                return frame
+            }
+            Thread.sleep(700)
+        }
+        throw AssertionError("the TV's picture stays black: $name")
+    }
+
     private fun isBlack(colour: Int) = Color.red(colour) < 24 && Color.green(colour) < 24 && Color.blue(colour) < 24
 
     @Test
@@ -140,22 +154,22 @@ class MirrorTest {
         allowSharing()
         find("Then type this code", 30)
         Thread.sleep(2000)
-        val upright = seenByBrowser("6-upright")
+        val upright = seenLit("6-upright")
         phone.setOrientationLeft()
         Thread.sleep(3000)
-        val whole = seenByBrowser("6-whole")
+        val whole = seenLit("6-whole")
         assertTrue("the whole phone should have black above it", isBlack(whole.getPixel(whole.width / 2, whole.height / 40)))
         phone.setOrientationNatural()
         find("Fill the TV").click()
         Thread.sleep(2000)
         picture("6-switch")
         assertTrue("it did not turn on: ${Live.state.value}", Live.state.value.filling)
-        val stillUpright = seenByBrowser("6-upright-filled")
+        val stillUpright = seenLit("6-upright-filled")
         // The first and last rows of the phone are still there: its top edge sits at the top of the picture.
         for (frame in listOf(upright, stillUpright)) assertTrue("an upright phone was cut", !isBlack(frame.getPixel(frame.width / 2, frame.height / 40)))
         phone.setOrientationLeft()
         Thread.sleep(3000)
-        val filled = seenByBrowser("6-filled")
+        val filled = seenLit("6-filled")
         assertEquals(whole.width, filled.width)
         for (y in listOf(40, 2)) assertTrue("black is left at 1/$y", !isBlack(filled.getPixel(filled.width / 2, filled.height / y)))
         assertEquals(Phase.LIVE, Live.state.value.phase)
@@ -163,7 +177,11 @@ class MirrorTest {
         // Off, on and off again, quickly.
         repeat(3) { find("Fill the TV").click(); Thread.sleep(1200) }
         assertTrue("it did not turn off", !Live.state.value.filling)
-        assertTrue(joinAsBrowser().isNotEmpty())
+        phone.setOrientationLeft()
+        Thread.sleep(3000)
+        val again = seenLit("6-whole-again")
+        assertTrue("it is still trimmed", isBlack(again.getPixel(again.width / 2, again.height / 40)))
+        phone.setOrientationNatural()
         assertEquals(Phase.LIVE, Live.state.value.phase)
         find("Stop").click()
     }
