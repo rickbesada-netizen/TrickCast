@@ -46,6 +46,12 @@ class MirrorTest {
     }
 
     private fun allowSharing() {
+        // Android 14 asks "one app or everything", and starts at one app.
+        phone.wait(Until.findObject(By.text(Pattern.compile("(?i)(share )?(a single|one) app"))), 4000)?.let {
+            picture("choice-${System.currentTimeMillis() % 100000}")
+            it.click()
+            find("(?i)(share )?entire screen").click()
+        }
         find("(?i)(start|start now|share screen|share entire screen|next)").click()
     }
 

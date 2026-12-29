@@ -1,12 +1,10 @@
 package app.trickcast
 
-import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
-import android.media.projection.MediaProjection
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -15,9 +13,9 @@ import android.view.Surface
 import app.trickcast.engine.trickcast.Trickcast
 import java.io.IOException
 
-/** Encodes the phone's screen, fitted into a width x height picture, and hands over each frame. */
+/** Encodes a display, a copy of the phone's screen or one of its own, and hands over each frame. */
 class ScreenEncoder(
-    projection: MediaProjection,
+    makeDisplay: (Surface) -> VirtualDisplay?,
     codecName: String,
     width: Int,
     height: Int,
@@ -25,11 +23,13 @@ class ScreenEncoder(
     kbps: Int,
     private val onFrame: (data: ByteArray, kind: Long, ageMicros: Long) -> Unit,
     private val onFailure: (String) -> Unit,
+    /** How to have a still picture drawn again; without it, the display is reattached. */
+    private val redraw: (() -> Unit)? = null,
 ) {
     private val thread = HandlerThread("screen-encoder").apply { start() }
     private val codec: MediaCodec
     private val surface: Surface
-    private val display: VirtualDisplay
+    val display: VirtualDisplay
     @Volatile private var released = false
 
     init {
@@ -42,9 +42,7 @@ class ScreenEncoder(
         }
         surface = codec.createInputSurface()
         codec.start()
-        display = projection.createVirtualDisplay(
-            "TrickCast", width, height, 320, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null,
-        ) ?: throw IOException("Android did not share the screen")
+        display = makeDisplay(surface) ?: throw IOException("Android did not share the screen")
     }
 
     private val callback get() = object : MediaCodec.Callback() {
@@ -114,6 +112,7 @@ class ScreenEncoder(
     fun requestKeyframe() {
         if (released) return
         set(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
+        redraw?.let { it(); return }
         // A still screen gives the encoder nothing to encode; reattaching makes Android draw it again.
         runCatching {
             display.surface = null

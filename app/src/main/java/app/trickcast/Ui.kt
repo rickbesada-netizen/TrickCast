@@ -73,6 +73,12 @@ fun App(discovery: Discovery, actions: Actions) {
     var searching by remember { mutableStateOf(true) }
     var searches by remember { mutableIntStateOf(0) }
     var noWirelessDisplay by remember { mutableStateOf(false) }
+    var controls by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.second, state.phase) { controls = state.second && state.phase == Phase.LIVE }
+    if (controls && state.second) {
+        SecondScreenControls(state.device?.name.orEmpty()) { controls = false }
+        return
+    }
     LaunchedEffect(searches) { searching = true; delay(8000); searching = false }
 
     Scaffold(
@@ -89,7 +95,7 @@ fun App(discovery: Discovery, actions: Actions) {
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
         ) {
             if (state.error.isNotEmpty()) item { ErrorCard(state.error) }
-            if (state.phase != Phase.IDLE) item { NowCasting(state) } else item { UpdateCard() }
+            if (state.phase != Phase.IDLE) item { NowCasting(state) { controls = true } } else item { UpdateCard() }
             item { ScreenRow("TV remote", "Control a TV from this phone, without its own remote") { actions.openRemote() } }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -120,7 +126,7 @@ fun App(discovery: Discovery, actions: Actions) {
     }
 
     chosen?.let { device ->
-        DeviceSheet(device, onClose = { chosen = null }, onMirror = { chosen = null; actions.mirror(device) },
+        DeviceSheet(device, onClose = { chosen = null }, onMirror = { chosen = null; actions.mirror(device) }, onSecond = { chosen = null; actions.second(device) },
             onFile = { chosen = null; actions.playFile(device) }, onLink = { chosen = null; actions.playLink(device, it) })
     }
     if (addOpen) AddDialog(onClose = { addOpen = false }) { addOpen = false; chosen = it }
@@ -179,7 +185,7 @@ private val bigCode = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 34
 
 /** The amber card: the one thing on screen that says "you are on air". */
 @Composable
-private fun NowCasting(state: CastState) {
+private fun NowCasting(state: CastState, onControls: () -> Unit) {
     val context = LocalContext.current
     val live = state.phase == Phase.LIVE
     val mirroring = state.media == null
@@ -191,6 +197,7 @@ private fun NowCasting(state: CastState) {
                 when {
                     !live -> "Connecting to"
                     mirroring && state.device?.kind == Kind.BROWSER -> "Open this on the other screen"
+                    state.second -> "Second screen on"
                     mirroring -> "Your screen is on"
                     else -> "Playing on"
                 },
@@ -224,6 +231,8 @@ private fun NowCasting(state: CastState) {
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val buttons = if (live) ButtonDefaults.buttonColors(Ink, Amber) else ButtonDefaults.buttonColors()
                 Button(onClick = { CastService.stop(context) }, colors = buttons) { Text(if (live) "Stop" else "Cancel") }
+                if (live && state.second) OutlinedButton(onClick = onControls,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = front)) { Text("Controls") }
                 if (live && !mirroring) {
                     val paused = state.playback == "PAUSED"
                     OutlinedButton(onClick = { if (paused) CastService.resume(context) else CastService.pause(context) },
@@ -255,7 +264,7 @@ private fun clock(seconds: Double): String {
 }
 
 @Composable
-private fun DeviceSheet(device: Device, onClose: () -> Unit, onMirror: () -> Unit, onFile: () -> Unit, onLink: (String) -> Unit) {
+private fun DeviceSheet(device: Device, onClose: () -> Unit, onMirror: () -> Unit, onSecond: () -> Unit, onFile: () -> Unit, onLink: (String) -> Unit) {
     var linkOpen by remember { mutableStateOf(false) }
     var link by remember { mutableStateOf("") }
     val usable = link.trim().let { it.startsWith("http://") || it.startsWith("https://") }
@@ -264,6 +273,10 @@ private fun DeviceSheet(device: Device, onClose: () -> Unit, onMirror: () -> Uni
             Text(device.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text("${device.kind.label}, ${device.host}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = onMirror, Modifier.fillMaxWidth().padding(top = 20.dp).heightIn(min = 52.dp)) { Text("Mirror my screen") }
+            FilledTonalButton(onClick = onSecond, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 52.dp)) { Text("Use as a second screen") }
+            Text("The TV gets its own browser for YouTube and websites, and your phone stays free. If Android asks to share your screen, " +
+                "that is only for sound: just the TV page's sound is sent.",
+                Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (device.kind == Kind.CAST) {
                 FilledTonalButton(onClick = onFile, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 52.dp)) { Text("Play a video, photo or song") }
                 if (!linkOpen) {

@@ -28,6 +28,8 @@ data class CastState(
     val device: Device? = null,
     /** The file or link being played; null while mirroring. */
     val media: String? = null,
+    /** The TV shows a browser of its own rather than the phone's screen. */
+    val second: Boolean = false,
     val note: String = "",
     val error: String = "",
     /** "pin" or "password" while the TV waits for one. */
