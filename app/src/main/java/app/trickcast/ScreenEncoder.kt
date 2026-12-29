@@ -9,40 +9,78 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.util.Log
 import android.view.Surface
 import app.trickcast.engine.trickcast.Trickcast
 import java.io.IOException
 
 /** Encodes a display, a copy of the phone's screen or one of its own, and hands over each frame. */
 class ScreenEncoder(
-    makeDisplay: (Surface) -> VirtualDisplay?,
-    codecName: String,
-    width: Int,
-    height: Int,
-    fps: Int,
-    kbps: Int,
+    makeDisplay: (surface: Surface, width: Int) -> VirtualDisplay?,
+    private val codecName: String,
+    private val width: Int,
+    private val height: Int,
+    private val fps: Int,
+    private var kbps: Int,
     private val onFrame: (data: ByteArray, kind: Long, ageMicros: Long) -> Unit,
     private val onFailure: (String) -> Unit,
     /** How to have a still picture drawn again; without it, the display is reattached. */
     private val redraw: (() -> Unit)? = null,
+    /** How wide the phone lying down is at this height; if that is more than width, the sides can be trimmed. */
+    private val fullWidth: Int = 0,
+    fill: Boolean = false,
 ) {
     private val thread = HandlerThread("screen-encoder").apply { start() }
-    private val codec: MediaCodec
-    private val surface: Surface
+    @Volatile private var codec: MediaCodec
+    private var surface: Surface
+    private var trimmer: SideTrimmer? = null
     val display: VirtualDisplay
     @Volatile private var released = false
 
     init {
-        val mime = mimeOf(codecName)
         codec = try {
-            open(mime, width, height, fps, kbps)
+            open(mimeOf(codecName), width, height, fps, kbps)
         } catch (e: Exception) {
             thread.quitSafely()
             throw IOException("This phone cannot encode ${width}x$height $codecName video", e)
         }
         surface = codec.createInputSurface()
         codec.start()
-        display = makeDisplay(surface) ?: throw IOException("Android did not share the screen")
+        if (fill) trim()
+        display = makeDisplay(trimmer?.input ?: surface, if (trimmer != null) fullWidth else width)
+            ?: throw IOException("Android did not share the screen")
+    }
+
+    val canFill get() = fullWidth > width
+    val filling get() = trimmer != null
+
+    /** Leaves the picture whole on a phone that cannot do it. */
+    private fun trim() {
+        if (canFill) trimmer = runCatching { SideTrimmer(surface, fullWidth, width, height) }
+            .onFailure { Log.w("TrickCast", "cannot trim", it) }.getOrNull()
+    }
+
+    /** Trims the sides, or stops trimming, while the TV goes on showing the picture. */
+    fun setFill(on: Boolean) {
+        if (released || !canFill || on == filling) return
+        try {
+            display.surface = null
+            trimmer?.release()
+            trimmer = null
+            // A surface takes pictures from one source only, so the other source gets a new encoder.
+            val old = codec
+            runCatching { old.stop() }
+            old.release()
+            surface.release()
+            codec = open(mimeOf(codecName), width, height, fps, kbps)
+            surface = codec.createInputSurface()
+            codec.start()
+            if (on) trim()
+            display.resize(if (filling) fullWidth else width, height, 320)
+            display.surface = trimmer?.input ?: surface
+        } catch (e: Exception) {
+            onFailure("The phone's video encoder could not start again. Mirror once more.")
+        }
     }
 
     private val callback get() = object : MediaCodec.Callback() {
@@ -51,7 +89,7 @@ class ScreenEncoder(
 
         override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
             if (released) return
-            runCatching {
+            runCatching { // an encoder that setFill has replaced throws here
                 val buffer = codec.getOutputBuffer(index)
                 if (buffer != null && info.size > 0) {
                     val data = ByteArray(info.size)
@@ -69,7 +107,7 @@ class ScreenEncoder(
         }
 
         override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
-            if (!released) onFailure("The phone's video encoder stopped (${e.diagnosticInfo}).")
+            if (!released && codec === this@ScreenEncoder.codec) onFailure("The phone's video encoder stopped (${e.diagnosticInfo}).")
         }
     }
 
@@ -113,13 +151,17 @@ class ScreenEncoder(
         if (released) return
         set(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
         redraw?.let { it(); return }
+        trimmer?.let { it.redraw(); return }
         // A still screen gives the encoder nothing to encode; reattaching makes Android draw it again.
         runCatching {
             display.surface = null
             display.surface = surface
         }
     }
-    fun setBitrate(kbps: Int) = set(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, kbps * 1000)
+    fun setBitrate(kbps: Int) {
+        this.kbps = kbps
+        set(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, kbps * 1000)
+    }
 
     private fun set(key: String, value: Int) {
         if (!released) runCatching { codec.setParameters(Bundle().apply { putInt(key, value) }) }
@@ -129,6 +171,7 @@ class ScreenEncoder(
         if (released) return
         released = true
         runCatching { display.release() }
+        trimmer?.release()
         runCatching { codec.stop() }
         runCatching { codec.release() }
         surface.release()

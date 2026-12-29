@@ -13,6 +13,9 @@ Shows an Android phone or a Windows computer on other screens, and is a remote f
 **Use as a second screen** gives the TV a browser of its own and leaves the phone free (`SecondScreen.kt`). It cannot be another
 app: Android lets an app put only its own windows on a display it makes. Its sound also plays on the phone.
 
+**Fill the TV**, a switch while mirroring from Android, cuts the sides of a phone that is wider than 16:9 (`SideTrimmer.kt`), so a
+full-screen video fills the TV. An upright phone is not cut.
+
 The delays are what the app asks each screen for, not measurements.
 
 Apps that block screen capture (Netflix, Disney+, banking apps) show as black, and some
