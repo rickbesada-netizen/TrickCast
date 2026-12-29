@@ -142,7 +142,7 @@ class MirrorTest {
         return frame!!
     }
 
-    /** Reattaching the screen can send one black frame first, so it may take a second look; it must not stay black. */
+    /** Without filling, a viewer joining can be sent one black frame first, so a second look is allowed. */
     private fun seenLit(name: String, isRight: (Bitmap) -> Boolean = { true }): Bitmap {
         repeat(6) { attempt ->
             val frame = seenByBrowser(name)
@@ -176,8 +176,7 @@ class MirrorTest {
             Thread.sleep(1500)
             phone.setOrientationLeft()
             Thread.sleep(3000)
-            runCatching { seenLit("6-without-$turn") { frame -> !isBlack(frame.getPixel(frame.width - 20, frame.height / 3)) } }
-                .onFailure { Log.i("TrickCast", "look: wrong without filling too, turn $turn") }
+            seenLit("6-without-$turn") { frame -> !isBlack(frame.getPixel(frame.width - 20, frame.height / 3)) }
         }
         phone.setOrientationNatural()
         find("Fill the TV").click()

@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.projection.MediaProjection
@@ -48,6 +49,7 @@ class CastService : Service() {
     private var second = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var orientation = 0
     private var run = 0 // callbacks from an earlier cast are ignored
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -73,6 +75,16 @@ class CastService : Service() {
             else -> if (session == null) stopSelf()
         }
         return START_NOT_STICKY
+    }
+
+    private val turned = Runnable { encoder?.turned() }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (newConfig.orientation == orientation) return
+        orientation = newConfig.orientation
+        main.removeCallbacks(turned)
+        main.postDelayed(turned, 700) // once the turn is over
     }
 
     private fun begin(device: Device, media: String?, type: Int, second: Boolean = false) {

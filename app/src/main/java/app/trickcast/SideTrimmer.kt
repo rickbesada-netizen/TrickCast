@@ -21,11 +21,7 @@ import java.util.concurrent.TimeUnit
  * and mirroring the whole phone makes it small on the TV. Whatever is drawn on [input], fullWidth wide, comes out on [out]
  * with both sides cut to leave width. Nothing is scaled. An upright phone is narrower than that, so it loses nothing.
  */
-class SideTrimmer(
-    out: Surface, private val fullWidth: Int, private val width: Int, private val height: Int,
-    /** Called on another thread when the picture has stopped changing: Android may have left out its last change. */
-    private val onStill: () -> Unit = {},
-) {
+class SideTrimmer(out: Surface, private val fullWidth: Int, private val width: Int, private val height: Int) {
     private val thread = HandlerThread("side-trimmer").apply { start() }
     private val handler = Handler(thread.looper)
     private var egl = EGL14.EGL_NO_DISPLAY
@@ -36,13 +32,8 @@ class SideTrimmer(
     private var program = 0
     private var drawn = false
     private var lastTime = 0L
-    private var quietUntil = 0L
-    private var pictures = 0
-    private val still = Runnable {
-        if (BuildConfig.DEBUG) Log.i("TrickCast", "trimmer: still after $pictures pictures")
-        quietUntil = System.nanoTime() + QUIET_MS * 1_000_000
-        onStill()
-    }
+    private var holdUntil = 0L
+    private val afterHold = Runnable { draw() }
     lateinit var input: Surface
         private set
 
@@ -122,11 +113,16 @@ class SideTrimmer(
             return
         }
         drawn = true
-        pictures++
-        draw(from.timestamp)
-        if (System.nanoTime() < quietUntil) return // onStill asked for this one
-        handler.removeCallbacks(still)
-        handler.postDelayed(still, STILL_MS)
+        if (System.nanoTime() >= holdUntil) draw(from.timestamp)
+    }
+
+    /** Keeps the picture the TV has for a moment, then shows the newest. */
+    fun hold(millis: Long) {
+        handler.post {
+            holdUntil = System.nanoTime() + millis * 1_000_000
+            handler.removeCallbacks(afterHold)
+            handler.postDelayed(afterHold, millis)
+        }
     }
 
     private fun draw(taken: Long = 0) {
@@ -145,7 +141,7 @@ class SideTrimmer(
     }
 
     /** Sends the last picture again, for a screen where nothing moves. */
-    fun redraw() { handler.post { draw() } }
+    fun redraw() { handler.post { if (System.nanoTime() >= holdUntil) draw() } }
 
     fun release() {
         handler.removeCallbacksAndMessages(null)
@@ -165,8 +161,6 @@ class SideTrimmer(
     }
 
     private companion object {
-        const val STILL_MS = 300L
-        const val QUIET_MS = 600L
         const val VERTEX = """
             attribute vec4 place; attribute vec4 spot; uniform mat4 matrix; varying vec2 at;
             void main() { gl_Position = place; at = (matrix * spot).xy; }"""

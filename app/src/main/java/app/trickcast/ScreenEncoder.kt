@@ -58,17 +58,19 @@ class ScreenEncoder(
 
     /** Leaves the picture whole on a phone that cannot do it. */
     private fun trim() {
-        if (canFill) trimmer = runCatching { SideTrimmer(surface, fullWidth, width, height) { main.post { freshen() } } }
+        if (canFill) trimmer = runCatching { SideTrimmer(surface, fullWidth, width, height) }
             .onFailure { Log.w("TrickCast", "cannot trim", it) }.getOrNull()
     }
 
-    /** Has Android draw the whole screen again, in case it left out the last change before the screen went still. */
-    private fun freshen() {
-        val now = trimmer ?: return
-        if (released) return
-        // Nothing else makes Android draw a still screen again for certain. Two pixels cannot be seen.
-        runCatching { display.resize(fullWidth + 2, height, 320) }
-        main.postDelayed({ if (!released && trimmer === now) runCatching { display.resize(fullWidth, height, 320) } }, 150)
+    /**
+     * After the phone is turned, Android can go on placing the picture as if it had not been. Taking the screen away for a
+     * moment makes it work the place out again; giving it back at once can go unnoticed.
+     */
+    fun turned() {
+        if (released || redraw != null) return
+        trimmer?.hold(GAP_MS + 200) // the first picture after that can be black
+        runCatching { display.surface = null }
+        main.postDelayed({ if (!released) runCatching { display.surface = trimmer?.input ?: surface } }, GAP_MS)
     }
 
     /** Trims the sides, or stops trimming, while the TV goes on showing the picture. */
@@ -190,6 +192,8 @@ class ScreenEncoder(
     }
 
     companion object {
+        private const val GAP_MS = 150L
+
         private fun mimeOf(name: String) =
             if (name == "vp8") MediaFormat.MIMETYPE_VIDEO_VP8 else MediaFormat.MIMETYPE_VIDEO_AVC
 
