@@ -39,6 +39,7 @@ mv 9-*.png screenshots/ 2>/dev/null
 for shot in $(find screenshots -name '*.png' | sort); do
   echo "SHOT $(basename "$shot") $(convert "$shot" -resize 400x -quality 60 jpg:- | base64 -w0)"
 done
+echo "--- filling the TV"; grep -E "TrickCast *: .*(trimmer|look)" logcat.txt | cut -c1-200 | tail -150
 echo "--- the TV's counts"; grep -oE 'setup=[0-9]+|video_decrypted=[0-9]+|audio=[0-9]+' receiver.log | paste - - - | uniq
 echo "--- the phone's log"; grep -E 'GoLog|TrickCast' logcat.txt | grep -E '\[AUDIO|sound|session ended|TrickCast|AUDIO\]|STREAM' | grep -vE 'AUDIO-SYNC|AUDIO-CAPTURE' | cut -c1-260 | tail -170
 kill $google; echo "--- the Google TV"; tail -40 remote-tv.log

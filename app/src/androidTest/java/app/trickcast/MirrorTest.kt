@@ -150,7 +150,8 @@ class MirrorTest {
                 Log.i("TrickCast", "$name seen at look ${attempt + 1}")
                 return frame
             }
-            Log.i("TrickCast", "$name wrong at look ${attempt + 1}")
+            Log.i("TrickCast", "$name wrong at look ${attempt + 1}, turned ${phone.displayRotation}, ${phone.displayWidth} wide")
+            if (attempt == 0) phone.executeShellCommand("screencap -p /sdcard/shots/6-phone-at-$name.png")
             Thread.sleep(700)
         }
         throw AssertionError("the TV's picture stays wrong: $name")
@@ -170,6 +171,14 @@ class MirrorTest {
         Thread.sleep(3000)
         val whole = seenLit("6-whole")
         assertTrue("the whole phone should have black above it", isBlack(whole.getPixel(whole.width / 2, whole.height / 40)))
+        repeat(4) { turn ->
+            phone.setOrientationNatural()
+            Thread.sleep(1500)
+            phone.setOrientationLeft()
+            Thread.sleep(3000)
+            runCatching { seenLit("6-without-$turn") { frame -> !isBlack(frame.getPixel(frame.width - 20, frame.height / 3)) } }
+                .onFailure { Log.i("TrickCast", "look: wrong without filling too, turn $turn") }
+        }
         phone.setOrientationNatural()
         find("Fill the TV").click()
         Thread.sleep(2000)
