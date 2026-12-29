@@ -1,0 +1,25 @@
+name: Share a test build
+
+# Puts the APK of one tested run at a plain download link, apart from the published release.
+on:
+  push:
+    branches: [second-screen]
+    paths: ['.github/workflows/share-test.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  share:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh run download 52469890768 -n TrickCast-apk -D apk
+          mv "$(find apk -name '*.apk' | head -1)" TrickCast-test.apk
+          sha256sum TrickCast-test.apk
+          gh release create test-second-screen TrickCast-test.apk --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "TrickCast test: second screen" --notes "A test build, not the published version. Uninstall TrickCast before installing it."
