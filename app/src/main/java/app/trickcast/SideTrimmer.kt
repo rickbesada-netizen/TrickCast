@@ -33,7 +33,12 @@ class SideTrimmer(out: Surface, private val fullWidth: Int, private val width: I
     private var drawn = false
     private var lastTime = 0L
     private var holdUntil = 0L
-    private val afterHold = Runnable { draw() }
+    @Volatile var pictures = 0
+        private set
+    private val afterHold = Runnable {
+        if (BuildConfig.DEBUG) Log.i("TrickCast", "trimmer: shown again, $pictures pictures")
+        draw()
+    }
     lateinit var input: Surface
         private set
 
@@ -113,6 +118,7 @@ class SideTrimmer(out: Surface, private val fullWidth: Int, private val width: I
             return
         }
         drawn = true
+        pictures++
         if (System.nanoTime() >= holdUntil) draw(from.timestamp)
     }
 

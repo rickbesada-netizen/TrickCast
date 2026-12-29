@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import app.trickcast.engine.trickcast.Trickcast
@@ -35,6 +36,7 @@ class ScreenEncoder(
     @Volatile private var codec: MediaCodec
     private var surface: Surface
     private var trimmer: SideTrimmer? = null
+    private var lastReplaced = 0L
     private val main = Handler(Looper.getMainLooper())
     val display: VirtualDisplay
     @Volatile private var released = false
@@ -66,9 +68,11 @@ class ScreenEncoder(
      * After the phone is turned, Android can go on placing the picture as if it had not been. Taking the screen away for a
      * moment makes it work the place out again; giving it back at once can go unnoticed.
      */
-    fun turned() {
+    fun replace() {
         if (released || redraw != null) return
-        trimmer?.hold(GAP_MS + 200) // the first picture after that can be black
+        lastReplaced = SystemClock.elapsedRealtime()
+        if (BuildConfig.DEBUG) Log.i("TrickCast", "trimmer: placing again, filling $filling, ${trimmer?.pictures} pictures")
+        trimmer?.hold(GAP_MS + 250) // the first picture after that can be black
         runCatching { display.surface = null }
         main.postDelayed({ if (!released) runCatching { display.surface = trimmer?.input ?: surface } }, GAP_MS)
     }
@@ -164,7 +168,11 @@ class ScreenEncoder(
         if (released) return
         set(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
         redraw?.let { it(); return }
-        trimmer?.let { it.redraw(); return }
+        trimmer?.let {
+            it.redraw()
+            if (SystemClock.elapsedRealtime() - lastReplaced > 5000) replace()
+            return
+        }
         // A still screen gives the encoder nothing to encode; reattaching makes Android draw it again.
         runCatching {
             display.surface = null
@@ -192,7 +200,7 @@ class ScreenEncoder(
     }
 
     companion object {
-        private const val GAP_MS = 150L
+        private const val GAP_MS = 250L
 
         private fun mimeOf(name: String) =
             if (name == "vp8") MediaFormat.MIMETYPE_VIDEO_VP8 else MediaFormat.MIMETYPE_VIDEO_AVC

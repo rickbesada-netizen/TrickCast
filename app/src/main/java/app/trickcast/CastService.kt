@@ -10,7 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.projection.MediaProjection
@@ -49,7 +48,7 @@ class CastService : Service() {
     private var second = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
-    private var orientation = 0
+    private var rotation = 0
     private var run = 0 // callbacks from an earlier cast are ignored
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -77,14 +76,26 @@ class CastService : Service() {
         return START_NOT_STICKY
     }
 
-    private val turned = Runnable { encoder?.turned() }
+    private val turned = Runnable { encoder?.replace() }
+    private val turns = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) = Unit
+        override fun onDisplayChanged(id: Int) {
+            if (id != Display.DEFAULT_DISPLAY) return
+            val now = getSystemService(DisplayManager::class.java).getDisplay(id)?.rotation ?: return
+            if (now == rotation) return
+            rotation = now
+            main.removeCallbacks(turned)
+            main.postDelayed(turned, 700) // once the turn is over
+            main.postDelayed(turned, 2200) // and for a slow phone
+        }
+    }
 
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        if (newConfig.orientation == orientation) return
-        orientation = newConfig.orientation
-        main.removeCallbacks(turned)
-        main.postDelayed(turned, 700) // once the turn is over
+    override fun onCreate() {
+        super.onCreate()
+        val displays = getSystemService(DisplayManager::class.java)
+        rotation = displays.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: 0
+        displays.registerDisplayListener(turns, main)
     }
 
     private fun begin(device: Device, media: String?, type: Int, second: Boolean = false) {
@@ -305,6 +316,8 @@ class CastService : Service() {
     }
 
     override fun onDestroy() {
+        getSystemService(DisplayManager::class.java).unregisterDisplayListener(turns)
+        main.removeCallbacks(turned)
         session?.stop()
         run++
         release()
