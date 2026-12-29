@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.util.Log
 import android.view.Surface
 import app.trickcast.engine.trickcast.Trickcast
@@ -34,6 +35,7 @@ class ScreenEncoder(
     @Volatile private var codec: MediaCodec
     private var surface: Surface
     private var trimmer: SideTrimmer? = null
+    private val main = Handler(Looper.getMainLooper())
     val display: VirtualDisplay
     @Volatile private var released = false
 
@@ -56,8 +58,19 @@ class ScreenEncoder(
 
     /** Leaves the picture whole on a phone that cannot do it. */
     private fun trim() {
-        if (canFill) trimmer = runCatching { SideTrimmer(surface, fullWidth, width, height) }
+        if (canFill) trimmer = runCatching { SideTrimmer(surface, fullWidth, width, height) { main.post { freshen() } } }
             .onFailure { Log.w("TrickCast", "cannot trim", it) }.getOrNull()
+    }
+
+    /** Has Android draw the whole screen again, in case it left out the last change before the screen went still. */
+    private fun freshen() {
+        val now = trimmer ?: return
+        if (released) return
+        runCatching {
+            now.hold()
+            display.surface = null
+            display.surface = now.input
+        }
     }
 
     /** Trims the sides, or stops trimming, while the TV goes on showing the picture. */

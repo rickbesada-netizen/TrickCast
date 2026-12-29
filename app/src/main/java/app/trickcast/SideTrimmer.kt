@@ -20,7 +20,11 @@ import java.util.concurrent.TimeUnit
  * and mirroring the whole phone makes it small on the TV. Whatever is drawn on [input], fullWidth wide, comes out on [out]
  * with both sides cut to leave width. Nothing is scaled. An upright phone is narrower than that, so it loses nothing.
  */
-class SideTrimmer(out: Surface, private val fullWidth: Int, private val width: Int, private val height: Int) {
+class SideTrimmer(
+    out: Surface, private val fullWidth: Int, private val width: Int, private val height: Int,
+    /** Called on another thread when the picture has stopped changing: Android may have left out its last change. */
+    private val onStill: () -> Unit = {},
+) {
     private val thread = HandlerThread("side-trimmer").apply { start() }
     private val handler = Handler(thread.looper)
     private var egl = EGL14.EGL_NO_DISPLAY
@@ -31,6 +35,9 @@ class SideTrimmer(out: Surface, private val fullWidth: Int, private val width: I
     private var program = 0
     private var drawn = false
     private var lastTime = 0L
+    private var holdUntil = 0L
+    private val still = Runnable { onStill() }
+    private val afterHold = Runnable { draw() }
     lateinit var input: Surface
         private set
 
@@ -96,33 +103,49 @@ class SideTrimmer(out: Surface, private val fullWidth: Int, private val width: I
             GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, wrap, GLES20.GL_CLAMP_TO_EDGE)
         val made = SurfaceTexture(names[0])
         made.setDefaultBufferSize(fullWidth, height)
-        made.setOnFrameAvailableListener({ draw(true) }, handler)
+        made.setOnFrameAvailableListener({ arrived() }, handler)
         texture = made
         input = Surface(made)
     }
 
-    private fun draw(new: Boolean) {
+    private fun arrived() {
         val from = texture ?: return
-        if (new) {
-            from.updateTexImage()
-            drawn = true
-        } else if (!drawn) return
+        if (runCatching { from.updateTexImage() }.isFailure) return
+        drawn = true
+        if (System.nanoTime() < holdUntil) return
+        draw(from.timestamp)
+        handler.removeCallbacks(still)
+        handler.postDelayed(still, STILL_MS)
+    }
+
+    /** Before the display is attached again: its first picture can be black, so the TV keeps the one it has a little longer. */
+    fun hold() = onThread {
+        holdUntil = System.nanoTime() + HOLD_MS * 1_000_000
+        handler.removeCallbacks(still)
+        handler.removeCallbacks(afterHold)
+        handler.postDelayed(afterHold, HOLD_MS)
+    }
+
+    private fun draw(taken: Long = 0) {
+        val from = texture ?: return
+        if (!drawn) return
         from.getTransformMatrix(matrix)
         GLES20.glViewport(0, 0, width, height)
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "matrix"), 1, false, matrix, 0)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         // The time it was shown on the phone keeps picture and sound together.
         val now = System.nanoTime()
-        val shown = if (new && from.timestamp in now - 500_000_000L..now) from.timestamp else now
+        val shown = if (taken in now - 500_000_000L..now) taken else now
         lastTime = maxOf(shown, lastTime + 1000)
         EGLExt.eglPresentationTimeANDROID(egl, window, lastTime)
         EGL14.eglSwapBuffers(egl, window)
     }
 
     /** Sends the last picture again, for a screen where nothing moves. */
-    fun redraw() { handler.post { draw(false) } }
+    fun redraw() { handler.post { if (System.nanoTime() >= holdUntil) draw() } }
 
     fun release() {
+        handler.removeCallbacksAndMessages(null)
         handler.post {
             texture?.release()
             texture = null
@@ -139,6 +162,8 @@ class SideTrimmer(out: Surface, private val fullWidth: Int, private val width: I
     }
 
     private companion object {
+        const val STILL_MS = 300L
+        const val HOLD_MS = 250L
         const val VERTEX = """
             attribute vec4 place; attribute vec4 spot; uniform mat4 matrix; varying vec2 at;
             void main() { gl_Position = place; at = (matrix * spot).xy; }"""

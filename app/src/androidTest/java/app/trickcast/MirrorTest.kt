@@ -13,6 +13,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -40,6 +41,14 @@ class MirrorTest {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         find("Screens nearby")
         picture("1-home")
+    }
+
+    /** One failure must not spoil the tests after it. */
+    @After
+    fun tidy() {
+        phone.setOrientationNatural()
+        CastService.stop(context)
+        Thread.sleep(1500)
     }
 
     private fun picture(name: String) {
@@ -133,16 +142,16 @@ class MirrorTest {
     }
 
     /** Reattaching the screen can send one black frame first, so it may take a second look; it must not stay black. */
-    private fun seenLit(name: String): Bitmap {
+    private fun seenLit(name: String, isRight: (Bitmap) -> Boolean = { true }): Bitmap {
         repeat(6) { attempt ->
             val frame = seenByBrowser(name)
-            if (!isBlack(frame.getPixel(frame.width / 2, frame.height / 2)) || !isBlack(frame.getPixel(frame.width / 2, frame.height / 5))) {
+            if (isRight(frame) && (!isBlack(frame.getPixel(frame.width / 2, frame.height / 2)) || !isBlack(frame.getPixel(frame.width / 2, frame.height / 5)))) {
                 Log.i("TrickCast", "$name seen at look ${attempt + 1}")
                 return frame
             }
             Thread.sleep(700)
         }
-        throw AssertionError("the TV's picture stays black: $name")
+        throw AssertionError("the TV's picture stays wrong: $name")
     }
 
     private fun isBlack(colour: Int) = Color.red(colour) < 24 && Color.green(colour) < 24 && Color.blue(colour) < 24
@@ -167,9 +176,17 @@ class MirrorTest {
         val stillUpright = seenLit("6-upright-filled")
         // The first and last rows of the phone are still there: its top edge sits at the top of the picture.
         for (frame in listOf(upright, stillUpright)) assertTrue("an upright phone was cut", !isBlack(frame.getPixel(frame.width / 2, frame.height / 40)))
-        phone.setOrientationLeft()
-        Thread.sleep(3000)
-        val filled = seenLit("6-filled")
+        // Turned again and again, then left still: the TV must end up with the whole picture, edge to edge.
+        lateinit var filled: Bitmap
+        repeat(6) { turn ->
+            phone.setOrientationNatural()
+            Thread.sleep(1500)
+            phone.setOrientationLeft()
+            Thread.sleep(3000)
+            filled = seenLit("6-filled-$turn") { frame ->
+                listOf(20, frame.width / 2, frame.width - 20).all { x -> listOf(frame.height / 40, frame.height / 3).all { y -> !isBlack(frame.getPixel(x, y)) } }
+            }
+        }
         assertEquals(whole.width, filled.width)
         for (y in listOf(40, 2)) assertTrue("black is left at 1/$y", !isBlack(filled.getPixel(filled.width / 2, filled.height / y)))
         assertEquals(Phase.LIVE, Live.state.value.phase)
