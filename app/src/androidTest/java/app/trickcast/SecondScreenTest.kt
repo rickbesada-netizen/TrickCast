@@ -137,6 +137,15 @@ class SecondScreenTest {
             assertEquals(0xFF0000, middle())
             assertEquals(Phase.LIVE, Live.state.value.phase)
             assertTrue("no sound was sent: ${Live.state.value.note}", Live.state.value.sound)
+
+            // Only to be looked at: the real site, which may change or be out of reach.
+            instrumentation.runOnMainSync { SecondScreen.current.value!!.open("youtube.com/results?search_query=big+buck+bunny") }
+            context.startActivity(context.packageManager.getLaunchIntentForPackage("app.trickcast")!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            Thread.sleep(20000)
+            picture("a4-youtube")
+            instrumentation.runOnMainSync { SecondScreen.current.value!!.open("youtube.com/watch?v=aqz-KE-bpKQ") }
+            Thread.sleep(25000)
+            picture("a5-video")
             CastService.stop(context)
             until("it stopped") { Live.state.value.phase == Phase.IDLE && SecondScreen.current.value == null }
             assertEquals("", Live.state.value.error)

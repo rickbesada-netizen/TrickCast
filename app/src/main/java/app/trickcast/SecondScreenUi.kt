@@ -3,6 +3,7 @@
 package app.trickcast
 
 import android.graphics.Bitmap
+import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.RequestDisallowInterceptTouchEvent
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -48,6 +50,7 @@ fun SecondScreenControls(device: String, onClose: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var picture by remember { mutableStateOf<ImageBitmap?>(null) }
     var width by remember { mutableIntStateOf(1) }
+    val keepDrags = remember { RequestDisallowInterceptTouchEvent() }
     val lifecycle = LocalLifecycleOwner.current
     BackHandler(onBack = onClose)
     LaunchedEffect(screen) {
@@ -78,7 +81,11 @@ fun SecondScreenControls(device: String, onClose: () -> Unit) {
             Box(
                 Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black)
                     .onSizeChanged { width = maxOf(1, it.width) }
-                    .pointerInteropFilter { event -> screen?.touch(event, width); true },
+                    .pointerInteropFilter(keepDrags) { event ->
+                        if (event.actionMasked == MotionEvent.ACTION_DOWN) keepDrags(true) // or this page would scroll instead of the TV's
+                        screen?.touch(event, width)
+                        true
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 picture?.let { Image(it, "What the TV shows. Touch it to use the page.", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
