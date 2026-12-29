@@ -221,6 +221,19 @@ private fun NowCasting(state: CastState, onControls: () -> Unit) {
             if (state.note.isNotEmpty()) Text(state.note, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
             if (!live) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 16.dp))
 
+            if (live && state.canFill) Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Switch) {
+                    Settings.load(context).copy(fill = !state.filling).save(context)
+                    CastService.fill(context, !state.filling)
+                }.heightIn(min = 64.dp).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 16.dp)) {
+                    Text("Fill the TV", fontWeight = FontWeight.SemiBold)
+                    Text("Trims the black sides of a full-screen video. Other apps held sideways lose their edges.", style = MaterialTheme.typography.bodyMedium)
+                }
+                Switch(state.filling, onCheckedChange = null, colors = SwitchDefaults.colors(checkedThumbColor = Amber, checkedTrackColor = Ink,
+                    uncheckedThumbColor = Ink, uncheckedTrackColor = Color.Transparent, uncheckedBorderColor = Ink))
+            }
             if (live && !mirroring && state.duration > 0) SeekBar(state, front) { CastService.seek(context, it) }
             if (live && state.device?.kind != Kind.BROWSER) {
                 var volume by remember { mutableFloatStateOf(0.5f) }
@@ -352,6 +365,10 @@ private fun SettingsSheet(onClose: () -> Unit) {
             Text("Settings", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text("Changes apply the next time you connect.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Toggle("Full HD picture", "1080p. Turn off for 720p on weak Wi-Fi.", settings.fullHd) { change(settings.copy(fullHd = it)) }
+            Toggle("Fill the TV", "Trims the black sides of a full-screen video held sideways. You can also change it while mirroring.", settings.fill) {
+                change(settings.copy(fill = it))
+                if (Live.state.value.canFill) CastService.fill(context, it)
+            }
             Toggle("Send sound", "Some apps, such as Netflix and Spotify, do not allow it.", settings.sound) { change(settings.copy(sound = it)) }
             Toggle("Smoother motion", "60 frames a second. Uses more battery and Wi-Fi.", settings.smooth) { change(settings.copy(smooth = it)) }
             Toggle("Sharper Chromecast picture", "Sends H.264. Turn off if the TV stays black.", settings.sharpCast) { change(settings.copy(sharpCast = it)) }

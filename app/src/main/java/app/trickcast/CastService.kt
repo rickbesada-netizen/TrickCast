@@ -23,6 +23,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.OpenableColumns
 import android.util.Log
+import android.view.Display
 import android.view.Surface
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
@@ -34,6 +35,7 @@ import java.io.File
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
+import kotlin.math.roundToInt
 
 /** Holds the one running cast, so it carries on while other apps are in front. */
 class CastService : Service() {
@@ -46,6 +48,7 @@ class CastService : Service() {
     private var second = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var rotation = 0
     private var run = 0 // callbacks from an earlier cast are ignored
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -63,10 +66,36 @@ class CastService : Service() {
             VOLUME -> session?.setVolume(intent.getDoubleExtra("level", 1.0))
             PAUSE -> session?.pause()
             RESUME -> session?.play()
+            FILL -> encoder?.let { made ->
+                made.setFill(intent.getBooleanExtra("on", false))
+                Live.state.update { it.copy(filling = made.filling) }
+            }
             SEEK -> session?.seek(intent.getDoubleExtra("seconds", 0.0))
             else -> if (session == null) stopSelf()
         }
         return START_NOT_STICKY
+    }
+
+    private val turned = Runnable { encoder?.replace() }
+    private val turns = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) = Unit
+        override fun onDisplayChanged(id: Int) {
+            if (id != Display.DEFAULT_DISPLAY) return
+            val now = getSystemService(DisplayManager::class.java).getDisplay(id)?.rotation ?: return
+            if (now == rotation) return
+            rotation = now
+            main.removeCallbacks(turned)
+            main.postDelayed(turned, 700) // once the turn is over
+            main.postDelayed(turned, 2200) // and for a slow phone
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val displays = getSystemService(DisplayManager::class.java)
+        rotation = displays.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: 0
+        displays.registerDisplayListener(turns, main)
     }
 
     private fun begin(device: Device, media: String?, type: Int, second: Boolean = false) {
@@ -201,20 +230,21 @@ class CastService : Service() {
             val live = session
             val shared = projection
             if (live == null || shared == null && !second) return@ui
-            val make: (Surface) -> VirtualDisplay? = { surface ->
+            val make: (Surface, Int) -> VirtualDisplay? = { surface, wide ->
                 if (second) getSystemService(DisplayManager::class.java).createVirtualDisplay("TrickCast second screen", width.toInt(), height.toInt(),
                     width.toInt() / 6, surface, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
-                else shared!!.createVirtualDisplay("TrickCast", width.toInt(), height.toInt(), 320, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null)
+                else shared!!.createVirtualDisplay("TrickCast", wide, height.toInt(), 320, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null)
             }
             try {
                 val made = ScreenEncoder(make, codec, width.toInt(), height.toInt(), fps.toInt(), kbps.toInt(),
-                    onFrame = live::writeVideo, onFailure = { ui { fail(it) } }, redraw = if (second) ({ screen?.redraw() }) else null)
+                    onFrame = live::writeVideo, onFailure = { ui { fail(it) } }, redraw = if (second) ({ screen?.redraw() }) else null,
+                    fullWidth = if (second) 0 else phoneWidth(height.toInt()), fill = Settings.load(this@CastService).fill)
                 encoder = made
                 if (second) {
                     screen = SecondScreen(this@CastService, made.display.display) { ui { fail("The page on the TV stopped. Start the second screen again.") } }.apply { show() }
                     SecondScreen.current.value = screen
                 }
-                Live.state.update { it.copy(picture = "${height}p") }
+                Live.state.update { it.copy(picture = "${height}p", canFill = made.canFill, filling = made.filling) }
             } catch (e: Exception) {
                 fail(e.message ?: "The screen could not be encoded.")
             }
@@ -249,6 +279,14 @@ class CastService : Service() {
         }
     }
 
+    /** How wide the phone's screen is when it lies down and is this high. */
+    private fun phoneWidth(height: Int): Int {
+        val mode = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).mode
+        val long = maxOf(mode.physicalWidth, mode.physicalHeight)
+        val short = minOf(mode.physicalWidth, mode.physicalHeight)
+        return (height.toDouble() * long / short / 2).roundToInt() * 2
+    }
+
     private fun fail(message: String) {
         session?.stop()
         finish(message)
@@ -278,6 +316,8 @@ class CastService : Service() {
     }
 
     override fun onDestroy() {
+        getSystemService(DisplayManager::class.java).unregisterDisplayListener(turns)
+        main.removeCallbacks(turned)
         session?.stop()
         run++
         release()
@@ -342,6 +382,7 @@ class CastService : Service() {
         private const val PAUSE = "pause"
         private const val RESUME = "resume"
         private const val SEEK = "seek"
+        private const val FILL = "fill"
 
         fun pairings(context: Context) = File(context.noBackupFilesDir, "airplay-pairings.json")
 
@@ -364,6 +405,7 @@ class CastService : Service() {
         fun stop(context: Context) { context.startService(intent(context, STOP)) }
         fun code(context: Context, code: String) { context.startService(intent(context, CODE).putExtra("code", code)) }
         fun volume(context: Context, level: Double) { context.startService(intent(context, VOLUME).putExtra("level", level)) }
+        fun fill(context: Context, on: Boolean) { context.startService(intent(context, FILL).putExtra("on", on)) }
         fun pause(context: Context) { context.startService(intent(context, PAUSE)) }
         fun resume(context: Context) { context.startService(intent(context, RESUME)) }
         fun seek(context: Context, seconds: Double) { context.startService(intent(context, SEEK).putExtra("seconds", seconds)) }
