@@ -47,6 +47,7 @@ class MirrorTest {
     @After
     fun tidy() {
         phone.setOrientationNatural()
+        Settings.load(context).copy(fill = false).save(context)
         CastService.stop(context)
         Thread.sleep(1500)
     }
@@ -149,6 +150,7 @@ class MirrorTest {
                 Log.i("TrickCast", "$name seen at look ${attempt + 1}")
                 return frame
             }
+            Log.i("TrickCast", "$name wrong at look ${attempt + 1}")
             Thread.sleep(700)
         }
         throw AssertionError("the TV's picture stays wrong: $name")

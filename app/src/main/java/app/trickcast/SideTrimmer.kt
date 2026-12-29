@@ -8,6 +8,7 @@ import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.os.Handler
 import android.os.HandlerThread
+import android.util.Log
 import android.view.Surface
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -35,9 +36,13 @@ class SideTrimmer(
     private var program = 0
     private var drawn = false
     private var lastTime = 0L
-    private var holdUntil = 0L
-    private val still = Runnable { onStill() }
-    private val afterHold = Runnable { draw() }
+    private var quietUntil = 0L
+    private var pictures = 0
+    private val still = Runnable {
+        if (BuildConfig.DEBUG) Log.i("TrickCast", "trimmer: still after $pictures pictures")
+        quietUntil = System.nanoTime() + QUIET_MS * 1_000_000
+        onStill()
+    }
     lateinit var input: Surface
         private set
 
@@ -110,20 +115,18 @@ class SideTrimmer(
 
     private fun arrived() {
         val from = texture ?: return
-        if (runCatching { from.updateTexImage() }.isFailure) return
+        try {
+            from.updateTexImage()
+        } catch (e: RuntimeException) {
+            Log.w("TrickCast", "trimmer: a picture was lost", e)
+            return
+        }
         drawn = true
-        if (System.nanoTime() < holdUntil) return
+        pictures++
         draw(from.timestamp)
+        if (System.nanoTime() < quietUntil) return // onStill asked for this one
         handler.removeCallbacks(still)
         handler.postDelayed(still, STILL_MS)
-    }
-
-    /** Before the display is attached again: its first picture can be black, so the TV keeps the one it has a little longer. */
-    fun hold() = onThread {
-        holdUntil = System.nanoTime() + HOLD_MS * 1_000_000
-        handler.removeCallbacks(still)
-        handler.removeCallbacks(afterHold)
-        handler.postDelayed(afterHold, HOLD_MS)
     }
 
     private fun draw(taken: Long = 0) {
@@ -142,7 +145,7 @@ class SideTrimmer(
     }
 
     /** Sends the last picture again, for a screen where nothing moves. */
-    fun redraw() { handler.post { if (System.nanoTime() >= holdUntil) draw() } }
+    fun redraw() { handler.post { draw() } }
 
     fun release() {
         handler.removeCallbacksAndMessages(null)
@@ -163,7 +166,7 @@ class SideTrimmer(
 
     private companion object {
         const val STILL_MS = 300L
-        const val HOLD_MS = 250L
+        const val QUIET_MS = 600L
         const val VERTEX = """
             attribute vec4 place; attribute vec4 spot; uniform mat4 matrix; varying vec2 at;
             void main() { gl_Position = place; at = (matrix * spot).xy; }"""

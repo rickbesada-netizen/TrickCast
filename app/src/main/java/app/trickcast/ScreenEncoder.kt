@@ -66,11 +66,9 @@ class ScreenEncoder(
     private fun freshen() {
         val now = trimmer ?: return
         if (released) return
-        runCatching {
-            now.hold()
-            display.surface = null
-            display.surface = now.input
-        }
+        // Nothing else makes Android draw a still screen again for certain. Two pixels cannot be seen.
+        runCatching { display.resize(fullWidth + 2, height, 320) }
+        main.postDelayed({ if (!released && trimmer === now) runCatching { display.resize(fullWidth, height, 320) } }, 150)
     }
 
     /** Trims the sides, or stops trimming, while the TV goes on showing the picture. */
