@@ -369,6 +369,7 @@ private struct CodeAsker: UIViewControllerRepresentable {
         alert.addAction(UIAlertAction(title: "Connect", style: .default) { _ in answer(alert.textFields?.first?.text ?? "") })
         state.shown = alert
         DispatchQueue.main.async {
+            guard state.shown === alert else { return } // answered already
             var top = here.view.window?.rootViewController
             while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
             if let top { top.present(alert, animated: true) } else { state.shown = nil }

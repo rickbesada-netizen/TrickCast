@@ -98,7 +98,11 @@ final class Picture {
                              (kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2)] {
             CVBufferSetAttachment(out, key, value, .shouldPropagate)
         }
-        context.render(image.composited(over: CIImage(color: .black).cropped(to: all)).cropped(to: all), to: out, bounds: all, colorSpace: nil)
+        // render(_:to:) can return before the picture is there, and the encoder would then take an empty one.
+        let place = CIRenderDestination(pixelBuffer: out)
+        place.colorSpace = nil
+        let whole = image.composited(over: CIImage(color: .black).cropped(to: all)).cropped(to: all)
+        guard let task = try? context.startTask(toRender: whole, from: all, to: place, at: .zero), (try? task.waitUntilCompleted()) != nil else { return nil }
         return out
     }
 

@@ -82,7 +82,8 @@ def watch(code, name):
 def like(c, want): return all(abs(a - b) < 60 for a, b in zip(c, want))
 RED, GREEN, BLUE, BLACK = (255, 0, 0), (0, 255, 0), (0, 0, 255), (0, 0, 0)
 # The phone's picture is 1920x886: whole, it leaves 97 black above; filling, it loses about 208 of its sides, so the 172 of red.
-for name, args, want in (("whole", ["-still"], {"top": BLACK, "left": RED, "right": RED, "middle": GREEN, "upper": BLUE, "bottom": BLACK}),
+WHOLE = {"top": BLACK, "left": RED, "right": RED, "middle": GREEN, "upper": BLUE, "bottom": BLACK}
+for name, args, want in (("whole", ["-still"], WHOLE), ("moving", [], WHOLE),
                          ("filled", ["-fill"], {"top": BLUE, "left": GREEN, "right": GREEN, "middle": GREEN, "bottom": GREEN})):
     cast = Cast("browser", *args)
     m = cast.says(r"phase=live code=(\d{6})")
