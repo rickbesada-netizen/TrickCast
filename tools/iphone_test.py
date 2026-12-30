@@ -25,7 +25,7 @@ def close():
 
 for page in ("home", "device", "start", "live", "settings", "second", "add", "remote"):
     run("xcrun", "simctl", "launch", phone, APP, *([] if page == "home" else ["-page", page]), capture_output=True)
-    time.sleep(25 if page == "home" else 9)
+    time.sleep(25 if page in ("home", "remote") else 18)
     shot("iphone-" + page)
     if not running(): failed.append(f"it closed by itself on {page}")
     close()

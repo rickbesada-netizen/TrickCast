@@ -16,7 +16,7 @@ struct TrickCastApp: App {
             Group {
                 if let ended { EndedPage(ended: ended) } else { Home(studio: studio, finder: finder) }
             }
-            .tint(Color("Accent"))
+            .tint(Color.accent)
             .onChange(of: phase) { phase in
                 if phase == .active { wake() }
                 if phase == .background { finder.stop(); studio.watch(false) }

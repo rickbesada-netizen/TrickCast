@@ -1,6 +1,6 @@
 # TrickCast
 
-Shows an Android phone or a Windows computer on other screens, and is a remote for TVs.
+Shows a phone (Android or iPhone) or a Windows computer on other screens, and is a remote for TVs.
 
 Download it from **https://trickcast.netlify.app**
 
@@ -26,6 +26,19 @@ The delays are what the app asks each screen for, not measurements.
 Apps that block screen capture (Netflix, Disney+, banking apps) show as black, and some
 block sound. Android enforces that. Sound needs Android 10 or newer.
 
+## iPhone and iPad
+
+The same as on Android, except for what Apple rules out:
+
+- The whole screen is shared, never one app, and iOS's own button starts it. A separate part of the app (`ios/Share`) then does the
+  mirroring; iOS closes it if it uses over 50 MB. The two talk over loopback (`Wire.swift`), because the usual shared folder needs a
+  permission that is lost when people sign the app themselves.
+- Chromecasts are sent H.264, as iPhones cannot encode VP8. Old ones may stay black.
+- **Second screen** works on AirPlay TVs only, through the phone's own Screen Mirroring, and only while TrickCast is in front.
+- No Miracast, no infrared remote, and no installing of updates: it only says that one is out.
+
+A simulated iPhone cannot broadcast, so `tools/iphone_test.py` feeds a made-up screen to the same code.
+
 ## TV remote
 
 | TV | Pairing | What works |
@@ -36,8 +49,7 @@ block sound. Android enforces that. Sound needs Android 10 or newer.
 | Roku | none | buttons, typing, swiping, apps |
 | Older TVs of 12 brands | none | buttons, from an Android phone with an infrared light |
 
-It is in the Android, Windows, Mac and Linux apps, and is the whole of the iPhone app. Any of the others can also
-share it with a browser on the same network, which is the easiest way to use it from an iPhone.
+It is in every app. All but the iPhone's can also share it with a browser on the same network.
 
 A TV that is fully off can be turned on only if it listens for that on the network, often a setting on the TV.
 
@@ -51,7 +63,7 @@ from **Settings, Check for updates**, then installs the new build itself when to
 - `app/`: the Kotlin app. It finds screens, captures and encodes the phone's screen.
 - `engine/cmd/trickcast-desktop/`: the Windows app, one .exe whose window is a page it serves to itself. It captures the
   main screen and the computer's sound (`engine/internal/desktop/`). No Miracast there: Windows has its own (Win+K).
-- `ios/`: the iPhone app, built by `tools/build_ios.sh`. `tools/build_mac.sh` makes the Mac app from `trickcast-desktop`.
+- `ios/`: the iPhone app (`Sources`), its broadcast part (`Share`) and what both use (`Shared`), built by `tools/build_ios.sh`. `tools/build_mac.sh` makes the Mac app from `trickcast-desktop`.
 - `website/`: the download page at trickcast.netlify.app. Its buttons point at the `latest` release, so new builds need no change there.
 - `engine/`: the Go engine that talks to the TVs, built into `app/libs/engine.aar` by `tools/build_engine.sh`.
   - `trickcast/` is what the app calls.

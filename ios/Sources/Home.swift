@@ -4,6 +4,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 private let amber = Color(red: 1, green: 0.698, blue: 0.141)
+extension Color {
+    /// The amber of the Android app, dark enough to read on white.
+    static let accent = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 1, green: 0.698, blue: 0.141, alpha: 1) : UIColor(red: 0.478, green: 0.322, blue: 0, alpha: 1) })
+}
+
 private let ink = Color(red: 0.102, green: 0.071, blue: 0)
 
 struct Home: View {
@@ -149,7 +154,7 @@ private struct NowCasting: View {
             }
             HStack(spacing: 10) {
                 Button(live ? "Stop" : "Cancel") { studio.stop() }.padding(.horizontal, 22).padding(.vertical, 11)
-                    .background(live ? ink : Color("Accent")).foregroundColor(live ? amber : Color(.systemBackground)).clipShape(Capsule())
+                    .background(live ? ink : Color.accent).foregroundColor(live ? amber : Color(.systemBackground)).clipShape(Capsule())
                 if live, !mirroring {
                     let paused = report.playback == "PAUSED"
                     Button(paused ? "Play" : "Pause") { paused ? studio.resume() : studio.pause() }.padding(.horizontal, 22).padding(.vertical, 11)
@@ -173,7 +178,7 @@ private struct WideButton: ButtonStyle {
     let main: Bool
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 52)
-            .background(main ? Color("Accent") : Color(.secondarySystemFill)).foregroundColor(main ? Color(.systemBackground) : .primary)
+            .background(main ? Color.accent : Color(.secondarySystemFill)).foregroundColor(main ? Color(.systemBackground) : .primary)
             .clipShape(RoundedRectangle(cornerRadius: 26)).opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
@@ -301,7 +306,7 @@ private struct StartSheet: View {
                 .foregroundColor(.secondary)
             ZStack {
                 Text("Choose TrickCast and start").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 56)
-                    .background(Color("Accent")).foregroundColor(Color(.systemBackground)).clipShape(RoundedRectangle(cornerRadius: 28)).accessibilityHidden(true)
+                    .background(Color.accent).foregroundColor(Color(.systemBackground)).clipShape(RoundedRectangle(cornerRadius: 28)).accessibilityHidden(true)
                 BroadcastButton().frame(maxWidth: .infinity).frame(height: 56)
             }.padding(.top, 8)
             Button("Cancel") { dismiss() }.frame(maxWidth: .infinity, minHeight: 44)

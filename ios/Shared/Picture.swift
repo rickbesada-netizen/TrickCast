@@ -82,10 +82,15 @@ final class Picture {
         image = image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
         let from = image.extent.size, to = CGSize(width: width, height: height)
         guard from.width > 0, from.height > 0, let pool else { return nil }
-        let across = to.width / from.width, up = to.height / from.height
-        let scale = fill && from.width > from.height ? max(across, up) : min(across, up)
+        var shown = from
+        if fill, from.width > from.height { // only the middle that has the TV's shape
+            shown = CGSize(width: min(from.width, from.height * to.width / to.height), height: min(from.height, from.width * to.height / to.width))
+            let middle = CGRect(x: (from.width - shown.width) / 2, y: (from.height - shown.height) / 2, width: shown.width, height: shown.height)
+            image = image.cropped(to: middle).transformed(by: CGAffineTransform(translationX: -middle.minX, y: -middle.minY))
+        }
+        let scale = min(to.width / shown.width, to.height / shown.height)
         image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale)
-            .concatenating(CGAffineTransform(translationX: (to.width - from.width * scale) / 2, y: (to.height - from.height * scale) / 2)))
+            .concatenating(CGAffineTransform(translationX: (to.width - shown.width * scale) / 2, y: (to.height - shown.height * scale) / 2)))
         let all = CGRect(origin: .zero, size: to)
         var out: CVPixelBuffer?
         guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &out) == kCVReturnSuccess, let out else { return nil }
