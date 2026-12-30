@@ -1,4 +1,4 @@
-import CoreImage
+import Accelerate
 import CoreMedia
 import CoreVideo
 import ImageIO
@@ -10,7 +10,6 @@ final class Picture {
     var fill: Bool
     private let fps: Int
     private let onFrame: (_ data: Data, _ kind: Kind, _ ageMicros: Int64) -> Void
-    private let context = CIContext(options: [.cacheIntermediates: false, .workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
     private var pool: CVPixelBufferPool?
     private var encoder: VTCompressionSession?
     private var last: CVPixelBuffer?
@@ -29,7 +28,7 @@ final class Picture {
         let shape: [CFString: Any] = [
             kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
             kCVPixelBufferWidthKey: width, kCVPixelBufferHeightKey: height,
-            kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary, kCVPixelBufferMetalCompatibilityKey: true,
+            kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
         ]
         CVPixelBufferPoolCreate(nil, [kCVPixelBufferPoolMinimumBufferCountKey: 2] as CFDictionary, shape as CFDictionary, &pool)
         let made = VTCompressionSessionCreate(allocator: nil, width: Int32(width), height: Int32(height), codecType: kCMVideoCodecType_H264,
@@ -76,35 +75,83 @@ final class Picture {
     }
 
     /// Whole, with black around it; or, when filling and the phone lies on its side, over the whole TV with the overhang cut off.
-    /// That cuts the sides of a phone, and the top and bottom of an iPad.
+    /// That cuts the sides of a phone, and the top and bottom of an iPad. Done by the processor: nothing is ever half drawn, and
+    /// it needs little memory.
     private func fit(_ screen: CVPixelBuffer, _ turned: CGImagePropertyOrientation) -> CVPixelBuffer? {
-        var image = CIImage(cvPixelBuffer: screen).oriented(turned)
-        image = image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
-        let from = image.extent.size, to = CGSize(width: width, height: height)
-        guard from.width > 0, from.height > 0, let pool else { return nil }
+        let kind = CVPixelBufferGetPixelFormatType(screen)
+        let full = kind == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+        guard full || kind == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, let pool else { return nil }
+        var made: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) == kCVReturnSuccess, let out = made else { return nil }
+        CVPixelBufferLockBaseAddress(screen, .readOnly)
+        CVPixelBufferLockBaseAddress(out, [])
+        defer {
+            CVPixelBufferUnlockBaseAddress(out, [])
+            CVPixelBufferUnlockBaseAddress(screen, .readOnly)
+        }
+
+        // How the phone's picture lies once turned upright, in whole pairs of dots, as colour has half the detail.
+        let turn: Int
+        switch turned {
+        case .right, .rightMirrored: turn = kRotate90DegreesClockwise
+        case .left, .leftMirrored: turn = kRotate90DegreesCounterClockwise
+        case .down, .downMirrored: turn = kRotate180DegreesClockwise
+        default: turn = kRotate0DegreesClockwise
+        }
+        let sideways = turn == kRotate90DegreesClockwise || turn == kRotate90DegreesCounterClockwise
+        let rawWidth = CVPixelBufferGetWidth(screen) & ~1, rawHeight = CVPixelBufferGetHeight(screen) & ~1
+        let from = (width: sideways ? rawHeight : rawWidth, height: sideways ? rawWidth : rawHeight)
+        guard from.width > 1, from.height > 1 else { return nil }
         var shown = from
-        if fill, from.width > from.height { // only the middle that has the TV's shape
-            shown = CGSize(width: min(from.width, from.height * to.width / to.height), height: min(from.height, from.width * to.height / to.width))
-            let middle = CGRect(x: (from.width - shown.width) / 2, y: (from.height - shown.height) / 2, width: shown.width, height: shown.height)
-            image = image.cropped(to: middle).transformed(by: CGAffineTransform(translationX: -middle.minX, y: -middle.minY))
+        if fill, from.width > from.height {
+            shown = (min(from.width, from.height * width / height) & ~1, min(from.height, from.width * height / width) & ~1)
         }
-        let scale = min(to.width / shown.width, to.height / shown.height)
-        image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale)
-            .concatenating(CGAffineTransform(translationX: (to.width - shown.width * scale) / 2, y: (to.height - shown.height * scale) / 2)))
-        let all = CGRect(origin: .zero, size: to)
-        var out: CVPixelBuffer?
-        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &out) == kCVReturnSuccess, let out else { return nil }
-        for (key, value) in [(kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2), (kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2),
-                             (kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2)] {
-            CVBufferSetAttachment(out, key, value, .shouldPropagate)
+        let to = shown.width * height > shown.height * width ? (width: width, height: max(2, shown.height * width / shown.width & ~1))
+            : (width: max(2, shown.width * height / shown.height & ~1), height: height)
+        let cut = (x: (from.width - shown.width) / 2 & ~1, y: (from.height - shown.height) / 2 & ~1)
+        let place = (x: (width - to.width) / 2 & ~1, y: (height - to.height) / 2 & ~1)
+
+        for plane in 0..<2 { // brightness; then colour, two bytes a dot at half the size
+            let half = plane + 1, bytes = plane + 1
+            guard let source = CVPixelBufferGetBaseAddressOfPlane(screen, plane), let target = CVPixelBufferGetBaseAddressOfPlane(out, plane) else { return nil }
+            let targetRow = CVPixelBufferGetBytesPerRowOfPlane(out, plane)
+            memset(target, plane == 0 ? 16 : 128, targetRow * CVPixelBufferGetHeightOfPlane(out, plane)) // black
+            var picture = vImage_Buffer(data: source, height: vImagePixelCount(rawHeight / half), width: vImagePixelCount(rawWidth / half),
+                                        rowBytes: CVPixelBufferGetBytesPerRowOfPlane(screen, plane))
+            if turn != kRotate0DegreesClockwise {
+                let row = from.width / half * bytes
+                if turning[plane].count != row * (from.height / half) { turning[plane] = [UInt8](repeating: 0, count: row * (from.height / half)) }
+                let worked = turning[plane].withUnsafeMutableBytes { room -> Bool in
+                    var upright = vImage_Buffer(data: room.baseAddress!, height: vImagePixelCount(from.height / half), width: vImagePixelCount(from.width / half), rowBytes: row)
+                    return (plane == 0 ? vImageRotate90_Planar8(&picture, &upright, UInt8(turn), 0, vImage_Flags(kvImageNoFlags))
+                        : vImageRotate90_Planar16U(&picture, &upright, UInt8(turn), 0, vImage_Flags(kvImageNoFlags))) == kvImageNoError
+                }
+                guard worked else { return nil }
+            }
+            let draw = { (whole: UnsafeMutableRawPointer, row: Int) -> Bool in
+                var part = vImage_Buffer(data: whole + cut.y / half * row + cut.x / half * bytes, height: vImagePixelCount(shown.height / half),
+                                         width: vImagePixelCount(shown.width / half), rowBytes: row)
+                var area = vImage_Buffer(data: target + place.y / half * targetRow + place.x / half * bytes, height: vImagePixelCount(to.height / half),
+                                         width: vImagePixelCount(to.width / half), rowBytes: targetRow)
+                guard (plane == 0 ? vImageScale_Planar8(&part, &area, nil, vImage_Flags(kvImageNoFlags))
+                    : vImageScale_CbCr8(&part, &area, nil, vImage_Flags(kvImageNoFlags))) == kvImageNoError else { return false }
+                guard full else { return true }
+                // The phone uses every number from 0 to 255; TVs expect 16 to 235, or 240 for colour.
+                area.width *= vImagePixelCount(bytes)
+                var same = area
+                return vImageTableLookUp_Planar8(&same, &area, plane == 0 ? Self.brightness : Self.colour, vImage_Flags(kvImageNoFlags)) == kvImageNoError
+            }
+            let worked = turn == kRotate0DegreesClockwise ? draw(source, picture.rowBytes)
+                : turning[plane].withUnsafeMutableBytes { draw($0.baseAddress!, from.width / half * bytes) }
+            guard worked else { return nil }
         }
-        // render(_:to:) can return before the picture is there, and the encoder would then take an empty one.
-        let place = CIRenderDestination(pixelBuffer: out)
-        place.colorSpace = nil
-        let whole = image.composited(over: CIImage(color: .black).cropped(to: all)).cropped(to: all)
-        guard let task = try? context.startTask(toRender: whole, from: all, to: place, at: .zero), (try? task.waitUntilCompleted()) != nil else { return nil }
+        CVBufferPropagateAttachments(screen, out)
         return out
     }
+
+    private var turning: [[UInt8]] = [[], []]
+    private static let brightness = (0..<256).map { UInt8(16 + ($0 * 219 + 127) / 255) }
+    private static let colour = (0..<256).map { UInt8((Double($0 - 128) * 224 / 255).rounded() + 128) }
 
     private func encode(_ picture: CVPixelBuffer, at wanted: CMTime) {
         guard let encoder else { return }
