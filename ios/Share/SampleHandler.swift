@@ -4,12 +4,12 @@ import TrickEngine
 /// iOS runs this, apart from the app, for as long as the screen is broadcast. It may use only 50 MB.
 final class SampleHandler: RPBroadcastSampleHandler {
     private let queue = DispatchQueue(label: "cast", qos: .userInteractive)
-    private var server: LinkServer?
+    private var server: WireServer?
     private var caster: Caster?
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         TrickcastUseLittleMemory()
-        let server = LinkServer(queue: queue) { [weak self] in self?.answer($0) ?? Report() }
+        let server = WireServer(queue: queue) { [weak self] in self?.answer($0) ?? Report() }
         self.server = server
         do { try server.start() } catch { return finish("TrickCast could not start. Try once more.") }
         queue.asyncAfter(deadline: .now() + 20) { [weak self] in

@@ -35,7 +35,7 @@ final class Studio: NSObject, ObservableObject, TrickcastListenerProtocol {
 
     private func ask(_ kind: Command.Kind, job: Job? = nil, text: String? = nil, value: Double? = nil) {
         guard player == nil else { return }
-        Link.send(Command(kind: kind, token: token, job: job, text: text, value: value)) { [weak self] answer in
+        Wire.send(Command(kind: kind, token: token, job: job, text: text, value: value)) { [weak self] answer in
             guard let self, self.player == nil else { return }
             if answer?.phase == .waiting, let device = self.wanted, kind == .status {
                 let forget = UserDefaults.standard.bool(forKey: "forget")

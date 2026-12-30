@@ -12,7 +12,7 @@ enum SelfTest {
         guard kept.isEmpty, let index = CommandLine.arguments.firstIndex(of: "-cast") else { return }
         let queue = DispatchQueue(label: "cast")
         var caster: Caster?
-        let server = LinkServer(queue: queue) { command in
+        let server = WireServer(queue: queue) { command in
             if let caster { caster.obey(command); return caster.report }
             guard let job = command.job else { return Report(phase: .waiting) }
             let made = Caster(job, queue: queue) { print("SELFTEST ended \($0)"); caster = nil }

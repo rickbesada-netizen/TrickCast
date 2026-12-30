@@ -63,7 +63,7 @@ struct Command: Codable {
 
 /// The app and the broadcast are two programs. Sharing a folder needs a permission that is lost when an app is signed by
 /// whoever installs it, so they talk over the phone's own loopback address: one line of JSON each way.
-enum Link {
+enum Wire {
     static let port = NWEndpoint.Port(rawValue: 47_613)!
 
     static func readLine(_ from: NWConnection, _ so: Data = Data(), then: @escaping (Data?) -> Void) {
@@ -102,7 +102,7 @@ enum Link {
 }
 
 /// The broadcast's end. The first app to bring a job sets the token; nobody else is answered after that.
-final class LinkServer {
+final class WireServer {
     private var listener: NWListener?
     private let queue: DispatchQueue
     private let answer: (Command) -> Report
@@ -116,12 +116,12 @@ final class LinkServer {
     func start() throws {
         let setup = NWParameters.tcp
         setup.allowLocalEndpointReuse = true
-        setup.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: Link.port)
+        setup.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: Wire.port)
         let made = try NWListener(using: setup)
         made.newConnectionHandler = { [weak self] line in
             guard let self else { return line.cancel() }
             line.start(queue: self.queue)
-            Link.readLine(line) { data in
+            Wire.readLine(line) { data in
                 guard let command = data.flatMap({ try? JSONDecoder().decode(Command.self, from: $0) }),
                       self.token == nil || self.token == command.token else { return line.cancel() }
                 if command.kind == .job { self.token = command.token }
