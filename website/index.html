@@ -101,13 +101,13 @@ footer { margin-top: 80px; padding: 28px 0 44px; border-top: 1px solid var(--lin
         <div><p>Mirroring and TV remote.</p><p class="steps">Run TrickCast.exe. There is nothing to install. Windows may warn that it doesn't recognise the app.</p></div>
         <a class="dl" href="https://github.com/rickbesada-netizen/TrickCast/releases/download/latest/TrickCast.exe">Download for Windows</a></li>
       <li data-os="mac"><div><h3>Mac</h3><span class="yours">You're on this now</span></div>
-        <div><p>TV remote only. macOS 13 or newer, Intel or Apple silicon.</p><p class="steps">Unzip it and open TrickCast. The first time, allow it in System Settings, Privacy &amp; Security.</p></div>
+        <div><p>TV remote, plus playing videos, photos and songs on a Chromecast. No screen mirroring. macOS 13 or newer, Intel or Apple silicon.</p><p class="steps">Unzip it and open TrickCast. The first time, allow it in System Settings, Privacy &amp; Security.</p></div>
         <a class="dl" href="https://github.com/rickbesada-netizen/TrickCast/releases/download/latest/TrickCast-Mac.zip">Download for Mac</a></li>
       <li data-os="iphone"><div><h3>iPhone and iPad</h3><span class="yours">You're on this now</span></div>
         <div><p>TV remote only. iOS 15 or newer.</p><p class="steps">Install the file from a computer with Sideloadly or AltStore and your own Apple ID. The easier way: open TrickCast on another device and share its remote to your iPhone's browser.</p></div>
         <a class="dl" href="https://github.com/rickbesada-netizen/TrickCast/releases/download/latest/TrickCast-iPhone.ipa">Download for iPhone</a></li>
       <li data-os="linux"><div><h3>Linux</h3><span class="yours">You're on this now</span></div>
-        <div><p>TV remote only.</p><p class="steps">Unpack it and run TrickCast. On an ARM computer, use the <a href="https://github.com/rickbesada-netizen/TrickCast/releases/download/latest/TrickCast-Linux-ARM.tar.gz">ARM download</a>.</p></div>
+        <div><p>TV remote, plus playing videos, photos and songs on a Chromecast. No screen mirroring.</p><p class="steps">Unpack it and run TrickCast. On an ARM computer, use the <a href="https://github.com/rickbesada-netizen/TrickCast/releases/download/latest/TrickCast-Linux-ARM.tar.gz">ARM download</a>.</p></div>
         <a class="dl" href="https://github.com/rickbesada-netizen/TrickCast/releases/download/latest/TrickCast-Linux.tar.gz">Download for Linux</a></li>
     </ul>
   </section>
@@ -153,7 +153,7 @@ if (row) {
     var get = document.getElementById('get'), link = row.querySelector('.dl');
     get.href = link.href; get.textContent = link.textContent;
     document.getElementById('under').textContent = 'Free. Also for ' + {android:'Windows, Mac, Linux and iPhone', windows:'Android, Mac, Linux and iPhone', mac:'Android, Windows, Linux and iPhone', linux:'Android, Windows, Mac and iPhone'}[os] + '.';
-    if (os === 'mac' || os === 'linux') document.querySelector('.lead').textContent = 'Mirror an Android phone or a Windows computer to the big screen. On this computer, TrickCast is the TV remote.';
+    if (os === 'mac' || os === 'linux') document.querySelector('.lead').textContent = 'Mirror an Android phone or a Windows computer to the big screen. On this computer, TrickCast is the TV remote and plays files on a Chromecast.';
   }
 }
 fetch('https://api.github.com/repos/rickbesada-netizen/TrickCast/releases/tags/latest').then(function (r) { return r.ok ? r.json() : null; }).then(function (r) {
