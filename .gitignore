@@ -12,9 +12,10 @@ receiver.exe
 *.syso
 remote-tv.log
 ios/TrickCast.xcodeproj/
-ios/Tvremote.xcframework/
+ios/TrickEngine.xcframework/
 ios/build/
 ios/Info.plist
+ios/Share-Info.plist
 __pycache__/
 shot9
 update-*.json

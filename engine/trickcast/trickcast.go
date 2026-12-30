@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -65,6 +66,12 @@ func newSession(l Listener) *Session {
 
 // SetDebug turns the engine's own log on.
 func SetDebug(on bool) { airplay.SetDebugMode(on) }
+
+// UseLittleMemory is for the part of the iPhone app that iOS closes at 50 MB.
+func UseLittleMemory() {
+	debug.SetGCPercent(30)
+	debug.SetMemoryLimit(18 << 20)
+}
 
 func (s *Session) end(err error) {
 	s.endOnce.Do(func() {

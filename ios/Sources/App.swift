@@ -1,50 +1,78 @@
 import SwiftUI
-import Tvremote
+import TrickEngine
 import UIKit
 import WebKit
 
-/// The TV remote: the engine runs it and serves its page to this app only; this shows the page.
 @main
 struct TrickCastApp: App {
-    @StateObject private var engine = Engine()
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var studio = Studio()
+    @StateObject private var finder = Finder()
+    @State private var ended = Notice.kept()
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
             Group {
-                if let ended = engine.ended {
-                    EndedPage(ended: ended)
-                } else if let address = engine.address {
-                    Page(address: address).id(address).ignoresSafeArea()
-                } else if let problem = engine.problem {
-                    Text("The remote could not start: \(problem)").padding()
-                } else {
-                    ProgressView()
-                }
+                if let ended { EndedPage(ended: ended) } else { Home(studio: studio, finder: finder) }
             }
+            .tint(Color("Accent"))
             .onChange(of: phase) { phase in
-                // iOS closes an app's connections in the background, so start afresh.
-                if phase == .active { engine.start() }
-                if phase == .background { engine.stop() }
+                if phase == .active { wake() }
+                if phase == .background { finder.stop(); studio.watch(false) }
             }
-            .onAppear { engine.start() }
+            .onAppear { wake() }
         }
+    }
+
+    private func wake() {
+        Notice.ask { ended = $0; if $0 != nil { studio.stop() } }
+        guard ended == nil else { return }
+        finder.start()
+        studio.watch(true)
+        #if DEBUG
+        SelfTest.run(studio)
+        #endif
     }
 }
 
-final class Engine: ObservableObject {
+/// The TV remote: the engine runs it and serves its page to this app only; this shows the page.
+struct RemotePage: View {
+    @StateObject private var remote = Remote()
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button("Close") { dismiss() }
+                Spacer()
+            }.padding(.horizontal, 20).padding(.vertical, 8)
+            if let address = remote.address {
+                Page(address: address).id(address).ignoresSafeArea(edges: .bottom)
+            } else if let problem = remote.problem {
+                Text("The remote could not start: \(problem)").padding().frame(maxHeight: .infinity)
+            } else {
+                ProgressView().frame(maxHeight: .infinity)
+            }
+        }
+        .onChange(of: phase) { phase in
+            // iOS closes an app's connections in the background, so start afresh.
+            if phase == .active { remote.start() }
+            if phase == .background { remote.stop() }
+        }
+        .onAppear { remote.start() }
+        .onDisappear { remote.stop() }
+    }
+}
+
+final class Remote: ObservableObject {
     @Published var address: URL?
     @Published var problem: String?
-    @Published var ended = Notice.kept()
     private var remote: TvremoteRemote?
 
     func start() {
-        Notice.ask { [weak self] answer in
-            guard let self, answer != self.ended else { return }
-            self.ended = answer
-            if answer == nil { self.start() } else { self.stop(); self.address = nil }
-        }
-        guard remote == nil, ended == nil else { return }
+        guard remote == nil else { return }
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var error: NSError?

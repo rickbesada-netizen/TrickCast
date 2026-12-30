@@ -7,7 +7,7 @@ export PATH="$PATH:$(go env GOPATH)/bin"
 MOBILE=v0.0.0-20261210021432-8278c22f72ca
 go install "golang.org/x/mobile/cmd/gomobile@$MOBILE" "golang.org/x/mobile/cmd/gobind@$MOBILE"
 go get "golang.org/x/mobile/bind@$MOBILE"
-gomobile bind -target=ios,iossimulator -iosversion 15.0 -trimpath -ldflags "-s -w" -o ../ios/Tvremote.xcframework ./tvremote
+gomobile bind -target=ios,iossimulator -iosversion 15.0 -tags no_gstreamer -trimpath -ldflags "-s -w" -o ../ios/TrickEngine.xcframework ./trickcast ./tvremote
 cd ../ios
 xcodegen generate
 xcodebuild -project TrickCast.xcodeproj -target TrickCast -configuration Release -sdk iphoneos SYMROOT="$PWD/build" \
