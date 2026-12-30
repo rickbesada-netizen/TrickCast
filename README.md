@@ -11,6 +11,13 @@ Download it from **https://trickcast.netlify.app**
 | Anything with a web browser (Fire TV, consoles, laptops) | Open an address, type a code; picture only | under a second |
 | Miracast TVs and dongles | Opens Android's own wireless display screen | set by Android |
 
+**Mirror my screen** copies the phone; from Android 14 it can be one app instead of everything, for as long as that app is showing.
+**Use as a second screen** gives the TV a browser of its own and leaves the phone free (`SecondScreen.kt`). It cannot be another
+app: Android lets an app put only its own windows on a display it makes. Its sound also plays on the phone.
+
+**Fill the TV**, a switch while mirroring from Android, cuts the sides of a phone that is wider than 16:9 (`SideTrimmer.kt`), so a
+full-screen video fills the TV. An upright phone is not cut.
+
 The delays are what the app asks each screen for, not measurements.
 
 Apps that block screen capture (Netflix, Disney+, banking apps) show as black, and some

@@ -10,6 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -21,6 +23,8 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.OpenableColumns
 import android.util.Log
+import android.view.Display
+import android.view.Surface
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import app.trickcast.engine.trickcast.Listener
@@ -31,6 +35,7 @@ import java.io.File
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
+import kotlin.math.roundToInt
 
 /** Holds the one running cast, so it carries on while other apps are in front. */
 class CastService : Service() {
@@ -39,8 +44,11 @@ class CastService : Service() {
     private var projection: MediaProjection? = null
     private var encoder: ScreenEncoder? = null
     private var sound: SoundCapture? = null
+    private var screen: SecondScreen? = null
+    private var second = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var rotation = 0
     private var run = 0 // callbacks from an earlier cast are ignored
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -48,6 +56,7 @@ class CastService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             MIRROR -> mirror(intent)
+            SECOND -> second(intent)
             PLAY -> play(intent)
             STOP -> session?.stop() ?: finish("")
             CODE -> {
@@ -57,18 +66,45 @@ class CastService : Service() {
             VOLUME -> session?.setVolume(intent.getDoubleExtra("level", 1.0))
             PAUSE -> session?.pause()
             RESUME -> session?.play()
+            FILL -> encoder?.let { made ->
+                made.setFill(intent.getBooleanExtra("on", false))
+                Live.state.update { it.copy(filling = made.filling) }
+            }
             SEEK -> session?.seek(intent.getDoubleExtra("seconds", 0.0))
             else -> if (session == null) stopSelf()
         }
         return START_NOT_STICKY
     }
 
-    private fun begin(device: Device, media: String?, type: Int) {
+    private val turned = Runnable { encoder?.replace() }
+    private val turns = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) = Unit
+        override fun onDisplayChanged(id: Int) {
+            if (id != Display.DEFAULT_DISPLAY) return
+            val now = getSystemService(DisplayManager::class.java).getDisplay(id)?.rotation ?: return
+            if (now == rotation) return
+            rotation = now
+            main.removeCallbacks(turned)
+            main.postDelayed(turned, 700) // once the turn is over
+            main.postDelayed(turned, 2200) // and for a slow phone
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val displays = getSystemService(DisplayManager::class.java)
+        rotation = displays.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: 0
+        displays.registerDisplayListener(turns, main)
+    }
+
+    private fun begin(device: Device, media: String?, type: Int, second: Boolean = false) {
         run++
         release()
         session = null
-        Live.state.value = CastState(phase = Phase.CONNECTING, device = device, media = media)
-        val notice = notification(device.name, media)
+        this.second = second
+        Live.state.value = CastState(phase = Phase.CONNECTING, device = device, media = media, second = second)
+        val notice = notification(device.name, if (second) "Second screen" else if (media == null) "Sharing your screen" else "Playing $media")
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTICE, notice, type) else startForeground(NOTICE, notice)
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "trickcast:cast").apply { acquire(12 * 60 * 60 * 1000L) }
@@ -91,9 +127,40 @@ class CastService : Service() {
             override fun onStop() { if (mine == run) session?.stop() } // ended from Android's own controls
         }, main)
         projection = shared
+        stream(device)
+    }
 
+    /** The TV gets a browser of its own. Sharing the screen is asked for only because Android ties sound to it. */
+    private fun second(intent: Intent) {
+        session?.stop()
+        val device = intent.device()
+        val consent = IntentCompat.getParcelableExtra(intent, "consent", Intent::class.java)
+        var type = 0
+        if (Build.VERSION.SDK_INT >= 29) {
+            type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            if (consent != null) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        }
+        begin(device, null, type, second = true)
+        val shared = consent?.let {
+            runCatching { getSystemService(MediaProjectionManager::class.java).getMediaProjection(intent.getIntExtra("result", 0), it) }.getOrNull()
+        }
+        val mine = run
+        shared?.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() { // the picture does not need it
+                if (mine != run) return
+                projection = null
+                sound?.release()
+                sound = null
+                Live.state.update { it.copy(sound = false) }
+            }
+        }, main)
+        projection = shared
+        stream(device)
+    }
+
+    private fun stream(device: Device) {
         val s = Settings.load(this)
-        val withSound = s.sound && Build.VERSION.SDK_INT >= 29 &&
+        val withSound = s.sound && projection != null && Build.VERSION.SDK_INT >= 29 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val codec = if (device.kind == Kind.CAST && !s.sharpCast) "vp8" else "h264"
         // Software encoding of 1080p would fall behind on many phones.
@@ -101,7 +168,7 @@ class CastService : Service() {
         val (width, height) = if (full) 1920L to 1080L else 1280L to 720L
         val fps = if (s.smooth) 60L else 30L
         val kbps = (if (full) 8000L else 4500L) * (if (s.smooth) 3 else 2) / 2
-        val listener = Events(mine)
+        val listener = Events(run)
         runCatching {
             session = when (device.kind) {
                 Kind.CAST -> Trickcast.startChromecast(device.host, device.port.toLong(), codec, width, height, fps, kbps, withSound, listener)
@@ -162,11 +229,22 @@ class CastService : Service() {
         override fun onVideoWanted(codec: String, width: Long, height: Long, fps: Long, kbps: Long) = ui {
             val live = session
             val shared = projection
-            if (shared == null || live == null) return@ui
+            if (live == null || shared == null && !second) return@ui
+            val make: (Surface, Int) -> VirtualDisplay? = { surface, wide ->
+                if (second) getSystemService(DisplayManager::class.java).createVirtualDisplay("TrickCast second screen", width.toInt(), height.toInt(),
+                    width.toInt() / 6, surface, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
+                else shared!!.createVirtualDisplay("TrickCast", wide, height.toInt(), 320, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null)
+            }
             try {
-                encoder = ScreenEncoder(shared, codec, width.toInt(), height.toInt(), fps.toInt(), kbps.toInt(),
-                    onFrame = live::writeVideo, onFailure = { ui { fail(it) } })
-                Live.state.update { it.copy(picture = "${height}p") }
+                val made = ScreenEncoder(make, codec, width.toInt(), height.toInt(), fps.toInt(), kbps.toInt(),
+                    onFrame = live::writeVideo, onFailure = { ui { fail(it) } }, redraw = if (second) ({ screen?.redraw() }) else null,
+                    fullWidth = if (second) 0 else phoneWidth(height.toInt()), fill = Settings.load(this@CastService).fill)
+                encoder = made
+                if (second) {
+                    screen = SecondScreen(this@CastService, made.display.display) { ui { fail("The page on the TV stopped. Start the second screen again.") } }.apply { show() }
+                    SecondScreen.current.value = screen
+                }
+                Live.state.update { it.copy(picture = "${height}p", canFill = made.canFill, filling = made.filling) }
             } catch (e: Exception) {
                 fail(e.message ?: "The screen could not be encoded.")
             }
@@ -185,7 +263,7 @@ class CastService : Service() {
                 else Live.state.update { it.copy(note = "The phone would not share its sound, so only the picture is sent.") }
             }
             try {
-                sound = SoundCapture(shared, format == "opus", live::writeAudio, onLost = { ui { again() } })
+                sound = SoundCapture(shared, format == "opus", second, live::writeAudio, onLost = { ui { again() } })
                 Live.state.update { it.copy(sound = true) }
             } catch (e: Exception) {
                 Log.w("TrickCast", "no sound", e)
@@ -201,12 +279,23 @@ class CastService : Service() {
         }
     }
 
+    /** How wide the phone's screen is when it lies down and is this high. */
+    private fun phoneWidth(height: Int): Int {
+        val mode = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).mode
+        val long = maxOf(mode.physicalWidth, mode.physicalHeight)
+        val short = minOf(mode.physicalWidth, mode.physicalHeight)
+        return (height.toDouble() * long / short / 2).roundToInt() * 2
+    }
+
     private fun fail(message: String) {
         session?.stop()
         finish(message)
     }
 
     private fun release() {
+        SecondScreen.current.value = null
+        screen?.close()
+        screen = null
         encoder?.release()
         encoder = null
         sound?.release()
@@ -227,6 +316,8 @@ class CastService : Service() {
     }
 
     override fun onDestroy() {
+        getSystemService(DisplayManager::class.java).unregisterDisplayListener(turns)
+        main.removeCallbacks(turned)
         session?.stop()
         run++
         release()
@@ -234,14 +325,14 @@ class CastService : Service() {
         super.onDestroy()
     }
 
-    private fun notification(name: String, media: String?): Notification {
+    private fun notification(name: String, title: String): Notification {
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel("cast", "Casting", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, CastService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, "cast")
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (media == null) "Sharing your screen" else "Playing $media")
+            .setContentTitle(title)
             .setContentText(name)
             .setContentIntent(open)
             .setOngoing(true)
@@ -283,6 +374,7 @@ class CastService : Service() {
     companion object {
         private const val NOTICE = 1
         private const val MIRROR = "mirror"
+        private const val SECOND = "second"
         private const val PLAY = "play"
         private const val STOP = "stop"
         private const val CODE = "code"
@@ -290,6 +382,7 @@ class CastService : Service() {
         private const val PAUSE = "pause"
         private const val RESUME = "resume"
         private const val SEEK = "seek"
+        private const val FILL = "fill"
 
         fun pairings(context: Context) = File(context.noBackupFilesDir, "airplay-pairings.json")
 
@@ -302,12 +395,17 @@ class CastService : Service() {
         fun mirror(context: Context, device: Device, result: Int, consent: Intent) = ContextCompat.startForegroundService(
             context, intent(context, MIRROR).put(device).putExtra("result", result).putExtra("consent", consent))
 
+        /** Without consent there is no sound. */
+        fun second(context: Context, device: Device, result: Int, consent: Intent?) = ContextCompat.startForegroundService(
+            context, intent(context, SECOND).put(device).putExtra("result", result).putExtra("consent", consent))
+
         fun play(context: Context, device: Device, uri: Uri) = ContextCompat.startForegroundService(
             context, intent(context, PLAY).put(device).setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
 
         fun stop(context: Context) { context.startService(intent(context, STOP)) }
         fun code(context: Context, code: String) { context.startService(intent(context, CODE).putExtra("code", code)) }
         fun volume(context: Context, level: Double) { context.startService(intent(context, VOLUME).putExtra("level", level)) }
+        fun fill(context: Context, on: Boolean) { context.startService(intent(context, FILL).putExtra("on", on)) }
         fun pause(context: Context) { context.startService(intent(context, PAUSE)) }
         fun resume(context: Context) { context.startService(intent(context, RESUME)) }
         fun seek(context: Context, seconds: Double) { context.startService(intent(context, SEEK).putExtra("seconds", seconds)) }

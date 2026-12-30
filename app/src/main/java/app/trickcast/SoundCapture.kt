@@ -19,6 +19,8 @@ import androidx.annotation.RequiresApi
 class SoundCapture(
     projection: MediaProjection,
     private val opus: Boolean,
+    /** Only what this app itself plays, leaving out the rest of the phone. */
+    ownOnly: Boolean,
     private val onSound: (data: ByteArray, samples: Long, ageMicros: Long) -> Unit,
     private val onLost: () -> Unit,
 ) {
@@ -34,6 +36,7 @@ class SoundCapture(
             .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
             .addMatchingUsage(AudioAttributes.USAGE_GAME)
             .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+            .apply { if (ownOnly) addMatchingUid(android.os.Process.myUid()) }
             .build()
         val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate)
             .setChannelMask(AudioFormat.CHANNEL_IN_STEREO).build()
