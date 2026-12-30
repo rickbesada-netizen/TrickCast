@@ -104,12 +104,17 @@ final class Picture {
         guard from.width > 1, from.height > 1 else { return nil }
         var shown = from
         if fill, from.width > from.height {
-            shown = (min(from.width, from.height * width / height) & ~1, min(from.height, from.width * height / width) & ~1)
+            shown.width = Self.even(min(from.width, from.height * width / height))
+            shown.height = Self.even(min(from.height, from.width * height / width))
         }
-        let to = shown.width * height > shown.height * width ? (width: width, height: max(2, shown.height * width / shown.width & ~1))
-            : (width: max(2, shown.width * height / shown.height & ~1), height: height)
-        let cut = (x: (from.width - shown.width) / 2 & ~1, y: (from.height - shown.height) / 2 & ~1)
-        let place = (x: (width - to.width) / 2 & ~1, y: (height - to.height) / 2 & ~1)
+        var to = (width: width, height: height)
+        if shown.width * height > shown.height * width {
+            to.height = max(2, Self.even(shown.height * width / shown.width))
+        } else {
+            to.width = max(2, Self.even(shown.width * height / shown.height))
+        }
+        let cutX = Self.even((from.width - shown.width) / 2), cutY = Self.even((from.height - shown.height) / 2)
+        let placeX = Self.even((width - to.width) / 2), placeY = Self.even((height - to.height) / 2)
 
         for plane in 0..<2 { // brightness; then colour, two bytes a dot at half the size
             let half = plane + 1, bytes = plane + 1
@@ -123,23 +128,28 @@ final class Picture {
                 if turning[plane].count != row * (from.height / half) { turning[plane] = [UInt8](repeating: 0, count: row * (from.height / half)) }
                 let worked = turning[plane].withUnsafeMutableBytes { room -> Bool in
                     var upright = vImage_Buffer(data: room.baseAddress!, height: vImagePixelCount(from.height / half), width: vImagePixelCount(from.width / half), rowBytes: row)
-                    return (plane == 0 ? vImageRotate90_Planar8(&picture, &upright, UInt8(turn), 0, vImage_Flags(kvImageNoFlags))
-                        : vImageRotate90_Planar16U(&picture, &upright, UInt8(turn), 0, vImage_Flags(kvImageNoFlags))) == kvImageNoError
+                    let turned: vImage_Error = plane == 0 ? vImageRotate90_Planar8(&picture, &upright, UInt8(turn), 0, vImage_Flags(kvImageNoFlags))
+                        : vImageRotate90_Planar16U(&picture, &upright, UInt8(turn), 0, vImage_Flags(kvImageNoFlags))
+                    return turned == kvImageNoError
                 }
                 guard worked else { return nil }
             }
-            let draw = { (whole: UnsafeMutableRawPointer, row: Int) -> Bool in
-                var part = vImage_Buffer(data: whole + cut.y / half * row + cut.x / half * bytes, height: vImagePixelCount(shown.height / half),
+            let flags = vImage_Flags(kvImageNoFlags)
+            func draw(_ whole: UnsafeMutableRawPointer, _ row: Int) -> Bool {
+                let partAt: Int = (cutY / half) * row + (cutX / half) * bytes
+                let areaAt: Int = (placeY / half) * targetRow + (placeX / half) * bytes
+                var part = vImage_Buffer(data: whole.advanced(by: partAt), height: vImagePixelCount(shown.height / half),
                                          width: vImagePixelCount(shown.width / half), rowBytes: row)
-                var area = vImage_Buffer(data: target + place.y / half * targetRow + place.x / half * bytes, height: vImagePixelCount(to.height / half),
+                var area = vImage_Buffer(data: target.advanced(by: areaAt), height: vImagePixelCount(to.height / half),
                                          width: vImagePixelCount(to.width / half), rowBytes: targetRow)
-                guard (plane == 0 ? vImageScale_Planar8(&part, &area, nil, vImage_Flags(kvImageNoFlags))
-                    : vImageScale_CbCr8(&part, &area, nil, vImage_Flags(kvImageNoFlags))) == kvImageNoError else { return false }
+                let scaled: vImage_Error = plane == 0 ? vImageScale_Planar8(&part, &area, nil, flags) : vImageScale_CbCr8(&part, &area, nil, flags)
+                guard scaled == kvImageNoError else { return false }
                 guard full else { return true }
                 // The phone uses every number from 0 to 255; TVs expect 16 to 235, or 240 for colour.
                 area.width *= vImagePixelCount(bytes)
                 var same = area
-                return vImageTableLookUp_Planar8(&same, &area, plane == 0 ? Self.brightness : Self.colour, vImage_Flags(kvImageNoFlags)) == kvImageNoError
+                let table: [UInt8] = plane == 0 ? Self.brightness : Self.colour
+                return vImageTableLookUp_Planar8(&same, &area, table, flags) == kvImageNoError
             }
             let worked = turn == kRotate0DegreesClockwise ? draw(source, picture.rowBytes)
                 : turning[plane].withUnsafeMutableBytes { draw($0.baseAddress!, from.width / half * bytes) }
@@ -150,8 +160,12 @@ final class Picture {
     }
 
     private var turning: [[UInt8]] = [[], []]
-    private static let brightness = (0..<256).map { UInt8(16 + ($0 * 219 + 127) / 255) }
-    private static let colour = (0..<256).map { UInt8((Double($0 - 128) * 224 / 255).rounded() + 128) }
+    private static let brightness: [UInt8] = (0..<256).map { (n: Int) -> UInt8 in UInt8(16 + (n * 219 + 127) / 255) }
+    private static let colour: [UInt8] = (0..<256).map { (n: Int) -> UInt8 in
+        let away = Double(n - 128) * 224.0 / 255.0
+        return UInt8(away.rounded() + 128.0)
+    }
+    private static func even(_ n: Int) -> Int { n & ~1 }
 
     private func encode(_ picture: CVPixelBuffer, at wanted: CMTime) {
         guard let encoder else { return }
