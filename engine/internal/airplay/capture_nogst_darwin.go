@@ -1,4 +1,4 @@
-//go:build cgo && no_gstreamer
+//go:build cgo && no_gstreamer && !ios
 
 package airplay
 
