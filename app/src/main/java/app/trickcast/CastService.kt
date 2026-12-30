@@ -76,7 +76,12 @@ class CastService : Service() {
         return START_NOT_STICKY
     }
 
-    private val turned = Runnable { encoder?.replace() }
+    private val turned = Runnable {
+        encoder?.let { made ->
+            made.replace()
+            Live.state.update { it.copy(filling = made.filling) }
+        }
+    }
     private val turns = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) = Unit
         override fun onDisplayRemoved(id: Int) = Unit
@@ -88,6 +93,7 @@ class CastService : Service() {
             main.removeCallbacks(turned)
             main.postDelayed(turned, 700) // once the turn is over
             main.postDelayed(turned, 2200) // and for a slow phone
+            main.postDelayed(turned, 5000)
         }
     }
 

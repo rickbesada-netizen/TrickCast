@@ -65,16 +65,25 @@ class ScreenEncoder(
     }
 
     /**
-     * After the phone is turned, Android can go on placing the picture as if it had not been. Taking the screen away for a
-     * moment makes it work the place out again; giving it back at once can go unnoticed.
+     * After the phone is turned, Android can go on giving a still screen as it was half-way. Taking the screen away for a
+     * moment makes it place the picture again. While trimming that is not enough, but a new trimmer with new buffers is.
      */
     fun replace() {
         if (released || redraw != null) return
         lastReplaced = SystemClock.elapsedRealtime()
         if (BuildConfig.DEBUG) Log.i("TrickCast", "trimmer: placing again, filling $filling, ${trimmer?.pictures} pictures")
-        trimmer?.hold(GAP_MS + 250) // the first picture after that can be black
-        runCatching { display.surface = null }
-        main.postDelayed({ if (!released) runCatching { display.surface = trimmer?.input ?: surface } }, GAP_MS)
+        if (filling) runCatching {
+            display.surface = null
+            trimmer?.release()
+            trimmer = null
+            trim()
+            if (!filling) display.resize(width, height, 320)
+            display.surface = trimmer?.input ?: surface
+        }.onFailure { Log.w("TrickCast", "cannot place again", it) }
+        else {
+            runCatching { display.surface = null }
+            main.postDelayed({ if (!released) runCatching { display.surface = trimmer?.input ?: surface } }, GAP_MS)
+        }
     }
 
     /** Trims the sides, or stops trimming, while the TV goes on showing the picture. */
@@ -170,7 +179,7 @@ class ScreenEncoder(
         redraw?.let { it(); return }
         trimmer?.let {
             it.redraw()
-            if (SystemClock.elapsedRealtime() - lastReplaced > 5000) replace()
+            if (SystemClock.elapsedRealtime() - lastReplaced > 30_000) replace()
             return
         }
         // A still screen gives the encoder nothing to encode; reattaching makes Android draw it again.

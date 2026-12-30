@@ -32,13 +32,8 @@ class SideTrimmer(out: Surface, private val fullWidth: Int, private val width: I
     private var program = 0
     private var drawn = false
     private var lastTime = 0L
-    private var holdUntil = 0L
     @Volatile var pictures = 0
         private set
-    private val afterHold = Runnable {
-        if (BuildConfig.DEBUG) Log.i("TrickCast", "trimmer: shown again, $pictures pictures")
-        draw()
-    }
     lateinit var input: Surface
         private set
 
@@ -111,28 +106,34 @@ class SideTrimmer(out: Surface, private val fullWidth: Int, private val width: I
 
     private fun arrived() {
         val from = texture ?: return
-        try {
-            from.updateTexImage()
-        } catch (e: RuntimeException) {
-            Log.w("TrickCast", "trimmer: a picture was lost", e)
-            return
-        }
-        drawn = true
-        pictures++
-        if (System.nanoTime() >= holdUntil) draw(from.timestamp)
+        if (takeNewest(from)) draw(from.timestamp)
     }
 
-    /** Keeps the picture the TV has for a moment, then shows the newest. */
-    fun hold(millis: Long) {
-        handler.post {
-            holdUntil = System.nanoTime() + millis * 1_000_000
-            handler.removeCallbacks(afterHold)
-            handler.postDelayed(afterHold, millis)
+    /**
+     * Pictures wait in a queue that gives out the oldest, and there can be more of them than calls to arrived. One left
+     * waiting would leave a still screen a picture behind, so this goes on until the queue is empty.
+     */
+    private fun takeNewest(from: SurfaceTexture): Boolean {
+        var taken = 0
+        try {
+            while (taken < 8) {
+                val before = from.timestamp
+                from.updateTexImage()
+                if (from.timestamp == before) break
+                taken++
+            }
+        } catch (e: RuntimeException) {
+            Log.w("TrickCast", "trimmer: a picture was lost", e)
+            return false
         }
+        if (taken > 0) drawn = true
+        pictures += taken
+        return drawn
     }
 
     private fun draw(taken: Long = 0) {
         val from = texture ?: return
+        if (taken == 0L) takeNewest(from) // drawn again, not because one arrived
         if (!drawn) return
         from.getTransformMatrix(matrix)
         GLES20.glViewport(0, 0, width, height)
@@ -147,7 +148,7 @@ class SideTrimmer(out: Surface, private val fullWidth: Int, private val width: I
     }
 
     /** Sends the last picture again, for a screen where nothing moves. */
-    fun redraw() { handler.post { if (System.nanoTime() >= holdUntil) draw() } }
+    fun redraw() { handler.post { draw() } }
 
     fun release() {
         handler.removeCallbacksAndMessages(null)
