@@ -79,7 +79,7 @@ $('panel').onsubmit = function (e) {
   if (next === 'ended' && was !== 'ended' && !confirm('Discontinue TrickCast? It will stop working for everyone, including you, until you set it back to Live.')) return;
   $('save').disabled = true;
   ask({ do: 'set', state: next, message: $('message').value, link: $('link').value })
-    .then(function (a) { show(a); say('Saved. The website and apps follow within a minute.'); }).catch(function (x) { say(x.message, true); }).finally(function () { $('save').disabled = false; });
+    .then(function (a) { show(a); say('Saved. The website changes within a minute, and the apps the next time they are opened.'); }).catch(function (x) { say(x.message, true); }).finally(function () { $('save').disabled = false; });
 };
 $('out').onclick = function () { ask({ do: 'signout' }).then(function (a) { say(''); show(a); }); };
 ask({ do: 'look' }).then(show).catch(function (x) { show({ in: false }); say(x.message, true); });
