@@ -62,6 +62,9 @@ type state struct {
 	Build       int      `json:"build"`
 	Version     string   `json:"version"`
 	Update      update   `json:"update"`
+	Ended       bool     `json:"ended"`
+	EndedNote   string   `json:"endedNote"`
+	EndedLink   string   `json:"endedLink"`
 }
 
 type command struct {
@@ -83,6 +86,7 @@ type app struct {
 	lastSeen time.Time
 	cast     *cast
 	update   update
+	notice   updater.Notice
 
 	updater  updater.Updater
 	updating sync.Mutex // guards release
@@ -97,9 +101,11 @@ func newApp(folder string) *app {
 	if text, err := os.ReadFile(a.settingsFile()); err == nil {
 		_ = json.Unmarshal(text, &a.now.Settings)
 	}
+	a.notice = updater.KeptNotice(a.noticeFile())
 	return a
 }
 
+func (a *app) noticeFile() string   { return filepath.Join(a.folder, "status.json") }
 func (a *app) settingsFile() string { return filepath.Join(a.folder, "settings.json") }
 func (a *app) pairings() string     { return filepath.Join(a.folder, "airplay-pairings.json") }
 
@@ -110,6 +116,9 @@ func (a *app) snapshot() state {
 	s.CanMirror = runtime.GOOS == "windows"
 	s.Build, s.Update = a.updater.Build, a.update
 	s.Version = "1.0." + itoa(s.Build)
+	if a.notice.Ended() {
+		s.Ended, s.EndedNote, s.EndedLink = true, a.notice.Message, a.notice.Link
+	}
 	s.Devices = make([]device, 0, len(a.devices))
 	for _, d := range a.devices {
 		s.Devices = append(s.Devices, d)
@@ -220,6 +229,9 @@ func (a *app) current() *cast {
 
 func (a *app) do(c command) {
 	running := a.current()
+	if a.ended() && c.Do != "stop" && c.Do != "dismiss" {
+		return
+	}
 	switch c.Do {
 	case "mirror":
 		a.begin(c.Device, "", func(l *cast) (*trickcast.Session, error) { return a.mirror(c.Device, l) })

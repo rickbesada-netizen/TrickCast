@@ -53,10 +53,12 @@
   .setting input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
   .setting b { display: block; font-weight: 600; }
   progress { width: 100%; height: 5px; margin-top: 14px; accent-color: var(--accent); }
+  .over > :not(header, #ended), .over header button { display: none; }
   [hidden] { display: none !important; }
 </style>
 <main>
   <header><h1>TrickCast</h1><button id="openSettings">Settings</button></header>
+  <section id="ended" class="card" role="alert" hidden><h3>TrickCast has been discontinued</h3><p id="endedNote"></p><p style="margin-top:14px"><a id="endedLink" target="_blank" rel="noreferrer" style="color:var(--accent);font-weight:600">See what replaces it</a></p></section>
   <section id="news" class="card news" aria-live="polite" hidden><p id="newsText"></p><button class="main" id="update">Update</button></section>
   <section id="error" class="card error" role="alert" hidden><p></p><button data-do="dismiss">Dismiss</button></section>
   <section id="now" class="card" aria-live="polite" hidden>
@@ -130,6 +132,13 @@ const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math
 const put = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; e.hidden = !text; };
 
 function draw() {
+  document.querySelector('main').classList.toggle('over', state.ended);
+  $('ended').hidden = !state.ended;
+  if (state.ended) {
+    put('endedNote', state.endedNote || 'It can no longer be used.'); $('endedLink').hidden = !state.endedLink; $('endedLink').href = state.endedLink;
+    document.querySelectorAll('dialog[open]').forEach(d => d.close());
+    return;
+  }
   const s = state, live = s.phase === 'live', busy = s.phase !== 'idle', web = s.device && s.device.kind === 'browser', mirroring = !s.media;
   $('error').hidden = !s.error; $('error').firstElementChild.textContent = s.error;
   $('now').hidden = !busy; $('now').classList.toggle('live', live);

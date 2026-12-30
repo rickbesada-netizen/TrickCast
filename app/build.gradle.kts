@@ -17,6 +17,8 @@ android {
         versionName = "1.0.$run"
         // Where builds are published; see Updates.kt.
         buildConfigField("String", "UPDATES", "\"https://github.com/rickbesada-netizen/TrickCast/releases/download/latest/\"")
+        // Where the owner can end TrickCast; see Notice.kt.
+        buildConfigField("String", "STATUS", "\"https://trickcast.netlify.app/api/status\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -34,7 +36,10 @@ android {
     } else null
 
     buildTypes {
-        debug { buildConfigField("String", "UPDATES", "\"http://10.0.2.2:8998/\"") } // the computer that runs the phone tests
+        debug { // the computer that runs the phone tests
+            buildConfigField("String", "UPDATES", "\"http://10.0.2.2:8998/\"")
+            buildConfigField("String", "STATUS", "\"http://10.0.2.2:8998/status.json\"")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

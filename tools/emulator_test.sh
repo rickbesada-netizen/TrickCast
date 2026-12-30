@@ -30,6 +30,14 @@ for node in re.findall(r'<node [^>]*>', sys.stdin.read()):
     [ -n "$spot" ] && { [ -f shot9 ] || { touch shot9; adb exec-out screencap -p > 9-update.png; }; adb shell input tap $spot; }
   done
   [ $result = 0 ] || { echo "the phone did not update itself"; adb exec-out screencap -p > 9-stuck.png; }
+  if [ $result = 0 ]; then # the owner ends TrickCast, and brings it back
+    says() { adb shell am force-stop app.trickcast; adb shell monkey -p app.trickcast -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+      for try in $(seq 15); do sleep 2; adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q "$1" && return 0; done; echo "the phone does not say: $1"; return 1; }
+    echo '{"state":"ended","message":"Bye for now","link":"https://example.com"}' > /tmp/updates/status.json
+    says "Bye for now" && adb exec-out screencap -p > 9-ended.png || result=1
+    echo '{"state":"live","message":"","link":""}' > /tmp/updates/status.json
+    says "Screens nearby" || result=1
+  fi
   kill $page
 fi
 adb logcat -d > logcat.txt

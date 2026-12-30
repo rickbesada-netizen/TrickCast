@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>TrickCast owner</title><link rel="icon" href="/icon.png">
+<style>
+@font-face { font-family: Familjen; src: url(/font.woff2) format("woff2"); font-weight: 400 700; }
+:root { color-scheme: light dark; --back: #fafaf8; --text: #17191e; --quiet: #555b67; --line: #dddeda; --card: #f1f1ee; --link: #7a5200; --bad: #a3260f; --amber: #ffb224; --ink: #1a1200; }
+@media (prefers-color-scheme: dark) { :root { --back: #0f1115; --text: #f3f1ec; --quiet: #aeb2bd; --line: #2a303b; --card: #1a1e26; --link: #ffb224; --bad: #ff9d8a; } }
+* { box-sizing: border-box; } [hidden] { display: none !important; }
+body { margin: 0; background: var(--back); color: var(--text); font: 400 18px/1.45 Familjen, system-ui, sans-serif; }
+main { max-width: 560px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { font-size: 34px; line-height: 1.05; letter-spacing: -.03em; margin: 0 0 10px; } p { margin: 0; } .quiet { color: var(--quiet); }
+label.field { display: block; margin-top: 22px; font-weight: 600; } .field span { display: block; font-weight: 400; font-size: 16px; color: var(--quiet); }
+input:not([type=radio]), textarea { display: block; width: 100%; margin-top: 8px; font: inherit; font-weight: 400; padding: 12px 14px; border: 1px solid var(--quiet); border-radius: 10px; background: var(--back); color: inherit; }
+fieldset { border: 0; padding: 0; margin: 24px 0 0; display: grid; gap: 10px; }
+.pick { display: flex; gap: 14px; padding: 16px; border: 2px solid var(--line); border-radius: 14px; cursor: pointer; }
+.pick:has(:checked) { border-color: var(--amber); background: var(--card); } .pick:has(:focus-visible) { outline: 3px solid var(--link); outline-offset: 2px; }
+.pick input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--link); flex: none; } .pick b { display: block; } .pick span span { color: var(--quiet); font-size: 16px; }
+button { font: inherit; font-weight: 600; margin-top: 24px; min-height: 50px; padding: 0 22px; border: 0; border-radius: 12px; background: var(--amber); color: var(--ink); cursor: pointer; }
+button.plain { background: none; color: var(--link); padding: 0; margin-left: 20px; } button:disabled { opacity: .5; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+#says { margin-top: 18px; font-weight: 600; } #says.bad { color: var(--bad); }
+</style>
+</head>
+<body><main>
+  <form id="door" hidden>
+    <h1 id="title">Owner sign in</h1><p id="help" class="quiet"></p>
+    <input type="text" name="username" value="TrickCast owner" autocomplete="username" hidden>
+    <label class="field">Password<input id="password" type="password" required maxlength="200"></label>
+    <label class="field" id="againBox" hidden>Same password again<input id="again" type="password" autocomplete="new-password" maxlength="200"></label>
+    <button id="enter">Sign in</button>
+  </form>
+  <form id="panel" hidden>
+    <h1>TrickCast is <span id="now"></span></h1>
+    <fieldset aria-label="What TrickCast should be">
+      <label class="pick"><input type="radio" name="state" value="live"><span><b>Live</b><span>People can download it and it works.</span></span></label>
+      <label class="pick"><input type="radio" name="state" value="paused"><span><b>Downloads paused</b><span>The website stops giving it out. Copies people already have keep working.</span></span></label>
+      <label class="pick"><input type="radio" name="state" value="ended"><span><b>Discontinued</b><span>No downloads, and TrickCast stops working the next time it is opened online.</span></span></label>
+    </fieldset>
+    <label class="field">Message to show people<span>Optional. Shown while paused or discontinued.</span><textarea id="message" rows="3" maxlength="300"></textarea></label>
+    <label class="field">Link to a new app<span>Optional. Sends people to whatever replaces it.</span><input id="link" type="url" placeholder="https://"></label>
+    <button id="save">Save</button><button type="button" class="plain" id="out">Sign out</button>
+  </form>
+  <p id="says" role="status"></p>
+</main>
+<script>
+var $ = function (id) { return document.getElementById(id); }, secret = location.hash.slice(1), was = '';
+var names = { live: 'live', paused: 'paused', ended: 'discontinued' };
+function say(text, bad) { $('says').textContent = text; $('says').className = bad ? 'bad' : ''; }
+function ask(body) {
+  return fetch('/api/owner', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    .then(function (r) { if (r.status === 429) throw Error('Too many tries. Wait a minute.'); return r.json(); })
+    .then(function (a) { if (a.error) throw Error(a.error); return a; });
+}
+function show(a) {
+  $('door').hidden = a.in; $('panel').hidden = !a.in;
+  if (a.in) {
+    was = a.state; $('now').textContent = names[a.state]; $('message').value = a.message; $('link').value = a.link;
+    document.querySelector('[value=' + a.state + ']').checked = true;
+    if (secret) { secret = ''; history.replaceState(null, '', location.pathname); }
+    return;
+  }
+  $('title').textContent = secret ? 'Choose your owner password' : 'Owner sign in';
+  $('help').textContent = secret ? 'At least 10 characters. Save it somewhere safe. This link works once.' : '';
+  $('password').autocomplete = secret ? 'new-password' : 'current-password'; $('password').minLength = secret ? 10 : 0;
+  $('againBox').hidden = !secret; $('again').required = !!secret; $('enter').textContent = secret ? 'Set password' : 'Sign in';
+}
+$('door').onsubmit = function (e) {
+  e.preventDefault(); say('');
+  if (secret && $('password').value !== $('again').value) return say('The two passwords are different.', true);
+  $('enter').disabled = true;
+  ask(secret ? { do: 'setup', secret: secret, password: $('password').value } : { do: 'signin', password: $('password').value })
+    .then(function (a) { $('door').reset(); show(a); }).catch(function (x) { say(x.message, true); }).finally(function () { $('enter').disabled = false; });
+};
+$('panel').onsubmit = function (e) {
+  e.preventDefault(); say('');
+  var next = document.querySelector('[name=state]:checked').value;
+  if (next === 'ended' && was !== 'ended' && !confirm('Discontinue TrickCast? It will stop working for everyone, including you, until you set it back to Live.')) return;
+  $('save').disabled = true;
+  ask({ do: 'set', state: next, message: $('message').value, link: $('link').value })
+    .then(function (a) { show(a); say('Saved. The website and apps follow within a minute.'); }).catch(function (x) { say(x.message, true); }).finally(function () { $('save').disabled = false; });
+};
+$('out').onclick = function () { ask({ do: 'signout' }).then(function (a) { say(''); show(a); }); };
+ask({ do: 'look' }).then(show).catch(function (x) { show({ in: false }); say(x.message, true); });
+</script>
+</body></html>

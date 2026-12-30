@@ -1,0 +1,8 @@
+{
+  "name": "trickcast-website",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --experimental-strip-types test.mts" },
+  "dependencies": { "@netlify/blobs": "^10.0.0" },
+  "devDependencies": { "@netlify/functions": "^5.0.0" }
+}

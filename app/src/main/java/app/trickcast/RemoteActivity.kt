@@ -45,6 +45,8 @@ class RemoteActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        Notice.load(this)
+        if (Notice.ended.value != null) { finish(); return }
         val night = resources.configuration.isNightModeActive()
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.parseColor(if (night) "#0F1115" else "#FAFAF8")) }
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, insets ->

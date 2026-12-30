@@ -112,11 +112,20 @@ func main() {
 			http.Error(w, "not allowed", http.StatusForbidden)
 			return
 		}
+		if a.ended() && strings.HasPrefix(r.URL.Path, "/remote/") {
+			if r.URL.Path == "/remote/" {
+				http.Redirect(w, r, "/", http.StatusSeeOther)
+			} else {
+				http.Error(w, "TrickCast has been discontinued", http.StatusGone)
+			}
+			return
+		}
 		mux.ServeHTTP(w, r)
 	})}
 	go func() { _ = server.Serve(listener) }()
 	go a.discover()
 	go a.keepChecking()
+	go a.keepAsking(hub.Close)
 
 	address := "http://" + host + "/#" + token
 	if carryOn {

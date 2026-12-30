@@ -20,3 +20,4 @@ shot9
 update-*.json
 newer/
 .netlify
+node_modules/

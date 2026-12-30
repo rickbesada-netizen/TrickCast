@@ -4,6 +4,9 @@ Shows an Android phone or a Windows computer on other screens, and is a remote f
 
 Download it from **https://trickcast.netlify.app**
 
+Its owner can pause downloads or end TrickCast at trickcast.netlify.app/owner. The apps ask `/api/status` when they open (`Notice.kt`,
+`updater/notice.go`, `App.swift`), and stop if it says `ended`. Without a connection the last answer stands.
+
 | Screen | How | Delay |
 | --- | --- | --- |
 | Chromecast, Google TV, TVs with Chromecast built in | Mirror screen and sound; play videos, photos, songs and direct links | about half a second |

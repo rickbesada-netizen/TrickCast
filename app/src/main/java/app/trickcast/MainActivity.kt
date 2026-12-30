@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
         target = savedInstanceState?.getStringArray("target")?.let { Device(Kind.valueOf(it[0]), it[1], it[2], it[3].toInt(), it[4]) }
         second = savedInstanceState?.getBoolean("second") ?: false
         discovery = Discovery(this)
+        Notice.load(this)
         setContent { TrickCastTheme { App(discovery, actions) } }
     }
 
@@ -51,7 +52,7 @@ class MainActivity : ComponentActivity() {
         target?.let { outState.putStringArray("target", arrayOf(it.kind.name, it.name, it.host, it.port.toString(), it.id)) }
     }
 
-    override fun onStart() { super.onStart(); discovery.start(); Updates.check(asked = false) }
+    override fun onStart() { super.onStart(); discovery.start(); Notice.check(this); Updates.check(asked = false) }
     override fun onStop() { discovery.stop(); super.onStop() }
 
     private val actions = object : Actions {

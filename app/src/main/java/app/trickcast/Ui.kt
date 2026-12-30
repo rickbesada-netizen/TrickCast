@@ -65,6 +65,8 @@ fun TrickCastTheme(content: @Composable () -> Unit) {
 @Composable
 fun App(discovery: Discovery, actions: Actions) {
     val context = LocalContext.current
+    val ended by Notice.ended.collectAsStateWithLifecycle()
+    ended?.let { EndedScreen(it); return }
     val devices by discovery.devices.collectAsStateWithLifecycle()
     val state by Live.state.collectAsStateWithLifecycle()
     var chosen by remember { mutableStateOf<Device?>(null) }
@@ -132,6 +134,22 @@ fun App(discovery: Discovery, actions: Actions) {
     if (addOpen) AddDialog(onClose = { addOpen = false }) { addOpen = false; chosen = it }
     if (settingsOpen) SettingsSheet { settingsOpen = false }
     state.codeNeeded?.let { kind -> CodeDialog(kind, state.device?.name.orEmpty()) { CastService.code(context, it) } }
+}
+
+/** All there is once the owner has ended TrickCast. */
+@Composable
+private fun EndedScreen(ended: Notice.Ended) {
+    val context = LocalContext.current
+    Scaffold { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).padding(28.dp), verticalArrangement = Arrangement.Center) {
+            Text("TrickCast has been discontinued", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            Text(ended.message.ifEmpty { "It can no longer be used." }, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            if (ended.link.isNotEmpty()) Button(
+                onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(ended.link))) } },
+                Modifier.padding(top = 24.dp),
+            ) { Text("See what replaces it") }
+        }
+    }
 }
 
 @Composable
