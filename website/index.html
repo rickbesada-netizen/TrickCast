@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrickCast: put your phone or computer on the TV</title>
+<meta name="description" content="Mirror an Android phone or Windows computer to Chromecast, Google TV and AirPlay TVs, and use any of your devices as the TV remote. Free download.">
+<meta name="theme-color" content="#ffb224">
+<meta property="og:title" content="TrickCast">
+<meta property="og:description" content="Put your phone or computer on the TV, and use it as the remote.">
+<meta property="og:image" content="https://trickcast.netlify.app/icon.png">
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<style>
+@font-face { font-family: Familjen; src: url(font.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+:root { --amber: #ffb224; --ink: #1a1200; --back: #fafaf8; --text: #17191e; --quiet: #555b67; --line: #dddeda; --screen: #0f1115; --link: #7a5200; }
+@media (prefers-color-scheme: dark) { :root { --back: #0f1115; --text: #f3f1ec; --quiet: #aeb2bd; --line: #2a303b; --link: #ffb224; } }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--back); color: var(--text); font: 400 18px/1.5 Familjen, system-ui, sans-serif; }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+a { color: var(--link); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+
+.hero { background: var(--amber); color: var(--ink); overflow: hidden; }
+.hero a { color: inherit; }
+.top { display: flex; justify-content: space-between; align-items: center; padding-top: 20px; font-weight: 600; }
+.name { font-size: 22px; font-weight: 700; }
+.stage { display: grid; gap: 44px; padding-top: 48px; padding-bottom: 64px; }
+h1 { font-size: clamp(50px, 13.5vw, 96px); line-height: .92; letter-spacing: -.045em; font-weight: 700; text-wrap: balance; }
+.lead { margin-top: 22px; font-size: 20px; line-height: 1.4; max-width: 32ch; }
+.get { display: inline-block; margin-top: 28px; background: var(--ink); padding: 15px 24px; border-radius: 12px; font-weight: 600; font-size: 19px; text-decoration: none; }
+.hero .get { color: var(--amber); }
+.get:hover { background: #35270a; }
+.under { margin-top: 14px; font-size: 16px; }
+
+.demo { position: relative; padding: 0 0 34px 34px; }
+.tv { background: var(--ink); border-radius: 22px; padding: 12px; }
+.tv canvas { width: 100%; aspect-ratio: 16/9; border-radius: 11px; }
+.phone { position: absolute; left: 0; bottom: 0; width: 27%; background: var(--ink); border-radius: 20px; padding: 7px; box-shadow: 0 0 0 8px var(--amber); }
+.phone canvas { width: 100%; aspect-ratio: 9/16; border-radius: 14px; touch-action: none; cursor: crosshair; }
+canvas { display: block; background: var(--screen); }
+.hint { position: absolute; left: calc(27% + 16px); bottom: 0; font-size: 16px; font-weight: 600; }
+
+section { padding-top: 72px; }
+h2 { font-size: clamp(32px, 7vw, 48px); line-height: 1.02; letter-spacing: -.03em; font-weight: 700; max-width: 18ch; }
+h2 + p { margin-top: 14px; max-width: 58ch; color: var(--quiet); }
+.builds { list-style: none; padding: 0; margin-top: 28px; }
+.builds li { display: grid; gap: 6px 24px; padding: 22px 0; border-top: 1px solid var(--line); }
+.builds h3 { font-size: 24px; line-height: 1.2; }
+.builds p { color: var(--quiet); }
+.builds .steps { color: var(--text); }
+.dl { justify-self: start; align-self: start; margin-top: 8px; background: var(--amber); color: var(--ink); font-weight: 600; text-decoration: none; padding: 12px 18px; border-radius: 10px; white-space: nowrap; }
+.dl:hover { background: #ffc352; }
+.yours { display: none; font-size: 15px; font-weight: 600; color: var(--link); }
+.mine .yours { display: block; }
+#built { margin-top: 4px; font-size: 16px; color: var(--quiet); }
+.two { display: grid; gap: 0 56px; }
+dl { margin-top: 28px; }
+dl div { border-top: 1px solid var(--line); padding: 16px 0; }
+dt { font-weight: 600; }
+dd { color: var(--quiet); }
+footer { margin-top: 80px; padding: 28px 0 44px; border-top: 1px solid var(--line); font-size: 16px; color: var(--quiet); }
+@media (min-width: 860px) {
+  .stage { grid-template-columns: 1fr 1.12fr; align-items: center; padding-top: 64px; padding-bottom: 88px; }
+  section { padding-top: 104px; }
+  .builds li { grid-template-columns: 200px 1fr auto; padding: 26px 0; }
+  .dl { margin-top: 0; }
+  .two { grid-template-columns: 1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap top"><span class="name">TrickCast</span><a href="#download">All downloads</a></div>
+  <div class="wrap stage">
+    <div>
+      <h1>Put your phone on the TV.</h1>
+      <p class="lead">Mirror an Android phone or a Windows computer to the big screen, then use your device as the remote.</p>
+      <a class="get" id="get" href="#download">Choose your download</a>
+      <p class="under" id="under">Free. Android, Windows, Mac, Linux and iPhone.</p>
+    </div>
+    <div class="demo">
+      <div class="tv"><canvas id="tv" width="960" height="540" role="img" aria-label="A TV showing what is drawn on the phone"></canvas></div>
+      <div class="phone"><canvas id="phone" width="270" height="480" role="img" aria-label="A phone you can draw on"></canvas></div>
+      <p class="hint">Draw on the phone</p>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <section id="download">
+    <h2>Download TrickCast</h2>
+    <p>These buttons always give you the newest published build.</p>
+    <p id="built"></p>
+    <ul class="builds">
+      <li data-os="android"><div><h3>Android</h3><span class="yours">You're on this now</span></div>
+        <div><p>Mirroring and TV remote. Android 8 or newer.</p><p class="steps">Open the downloaded file. If Android asks, allow your browser to install apps, then tap Install.</p></div>
+        <a class="dl" href="https://github.com/rickbesada-netizen/TrickCast/releases/download/latest/TrickCast.apk">Download for Android</a></li>
+      <li data-os="windows"><div><h3>Windows</h3><span class="yours">You're on this now</span></div>
+        <div><p>Mirroring and TV remote.</p><p class="steps">Run TrickCast.exe. There is nothing to install. Windows may warn that it doesn't recognise the app.</p></div>
+        <a class="dl" href="https://github.com/rickbesada-netizen/TrickCast/releases/download/latest/TrickCast.exe">Download for Windows</a></li>
+      <li data-os="mac"><div><h3>Mac</h3><span class="yours">You're on this now</span></div>
+        <div><p>TV remote only. macOS 13 or newer, Intel or Apple silicon.</p><p class="steps">Unzip it and open TrickCast. The first time, allow it in System Settings, Privacy &amp; Security.</p></div>
+        <a class="dl" href="https://github.com/rickbesada-netizen/TrickCast/releases/download/latest/TrickCast-Mac.zip">Download for Mac</a></li>
+      <li data-os="iphone"><div><h3>iPhone and iPad</h3><span class="yours">You're on this now</span></div>
+        <div><p>TV remote only. iOS 15 or newer.</p><p class="steps">Install the file from a computer with Sideloadly or AltStore and your own Apple ID. The easier way: open TrickCast on another device and share its remote to your iPhone's browser.</p></div>
+        <a class="dl" href="https://github.com/rickbesada-netizen/TrickCast/releases/download/latest/TrickCast-iPhone.ipa">Download for iPhone</a></li>
+      <li data-os="linux"><div><h3>Linux</h3><span class="yours">You're on this now</span></div>
+        <div><p>TV remote only.</p><p class="steps">Unpack it and run TrickCast. On an ARM computer, use the <a href="https://github.com/rickbesada-netizen/TrickCast/releases/download/latest/TrickCast-Linux-ARM.tar.gz">ARM download</a>.</p></div>
+        <a class="dl" href="https://github.com/rickbesada-netizen/TrickCast/releases/download/latest/TrickCast-Linux.tar.gz">Download for Linux</a></li>
+    </ul>
+  </section>
+  <div class="two">
+    <section>
+      <h2>Screens it can show on</h2>
+      <dl>
+        <div><dt>Chromecast and Google TV</dt><dd>Your screen with sound, plus videos, photos and songs. Includes TVs with Chromecast built in.</dd></div>
+        <div><dt>Apple TV and AirPlay TVs</dt><dd>Your screen with sound. Covers many Samsung, LG, Roku, TCL and Hisense models. Not yet tried on a real Apple TV.</dd></div>
+        <div><dt>Anything with a web browser</dt><dd>Fire TV, consoles and laptops. Open an address and type a code. Picture only.</dd></div>
+        <div><dt>Miracast TVs</dt><dd>From Android, through the phone's own wireless display screen.</dd></div>
+      </dl>
+    </section>
+    <section>
+      <h2>TVs it can control</h2>
+      <dl>
+        <div><dt>Google TV and Android TV</dt><dd>Buttons, typing, swiping, apps and voice.</dd></div>
+        <div><dt>Samsung, 2016 or newer</dt><dd>Buttons, typing, swiping and apps.</dd></div>
+        <div><dt>LG with webOS</dt><dd>Buttons, typing, a pointer and apps.</dd></div>
+        <div><dt>Roku</dt><dd>Buttons, typing, swiping and apps.</dd></div>
+        <div><dt>Older TVs</dt><dd>Buttons, from an Android phone with an infrared light.</dd></div>
+      </dl>
+    </section>
+  </div>
+  <section>
+    <h2>Before you start</h2>
+    <dl>
+      <div><dt>Use the same wifi</dt><dd>Your device and the TV need to be on the same home network.</dd></div>
+      <div><dt>Some apps show a black screen</dt><dd>Netflix, Disney+ and banking apps block screen capture, so they can't be mirrored.</dd></div>
+      <div><dt>Sound from Android</dt><dd>Mirroring sound needs Android 10 or newer.</dd></div>
+      <div><dt>Turning the TV on</dt><dd>A TV that is fully off only turns on if its network wake setting is on.</dd></div>
+    </dl>
+  </section>
+  <footer>TrickCast is free software under the GPL. <a href="https://github.com/rickbesada-netizen/TrickCast">See the code on GitHub</a></footer>
+</main>
+<script>
+// Offer the right download first
+var ua = navigator.userAgent, os = /Android/.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1) ? 'iphone' : /Windows/.test(ua) ? 'windows' : /Mac/.test(ua) ? 'mac' : /Linux/.test(ua) ? 'linux' : '';
+var row = os && document.querySelector('[data-os=' + os + ']');
+if (row) {
+  row.classList.add('mine'); row.parentNode.prepend(row);
+  if (os !== 'iphone') {
+    var get = document.getElementById('get'), link = row.querySelector('.dl');
+    get.href = link.href; get.textContent = link.textContent;
+    document.getElementById('under').textContent = 'Free. Also for ' + {android:'Windows, Mac, Linux and iPhone', windows:'Android, Mac, Linux and iPhone', mac:'Android, Windows, Linux and iPhone', linux:'Android, Windows, Mac and iPhone'}[os] + '.';
+    if (os === 'mac' || os === 'linux') document.querySelector('.lead').textContent = 'Mirror an Android phone or a Windows computer to the big screen. On this computer, TrickCast is the TV remote.';
+  }
+}
+fetch('https://api.github.com/repos/rickbesada-netizen/TrickCast/releases/tags/latest').then(function (r) { return r.ok ? r.json() : null; }).then(function (r) {
+  var apk = r && r.assets.find(function (a) { return a.name === 'TrickCast.apk'; });
+  if (apk) document.getElementById('built').textContent = 'Last updated ' + new Date(apk.updated_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) + '.';
+}).catch(function () {});
+
+// The phone's drawing reaches the TV a moment later, as it does in the app
+(function () {
+  var phone = document.getElementById('phone'), p = phone.getContext('2d'), t = document.getElementById('tv').getContext('2d');
+  var W = 270, H = 480, s = 540 / H, left = (960 - W * s) / 2, last = null, touched = false;
+  function setup(c) { c.strokeStyle = '#ffb224'; c.lineCap = c.lineJoin = 'round'; }
+  setup(p); setup(t);
+  function tvFrame() { t.fillStyle = '#0f1115'; t.fillRect(0, 0, 960, 540); t.fillStyle = '#1d222b'; t.fillRect(left, 0, W * s, 540); }
+  function clear() { p.fillStyle = '#1d222b'; p.fillRect(0, 0, W, H); tvFrame(); }
+  function both(a, b, wait) {
+    p.lineWidth = 15; p.beginPath(); p.moveTo(a[0], a[1]); p.lineTo(b[0], b[1]); p.stroke();
+    setTimeout(function () { t.save(); t.beginPath(); t.rect(left, 0, W * s, 540); t.clip(); t.lineWidth = 15 * s; t.beginPath(); t.moveTo(left + a[0] * s, a[1] * s); t.lineTo(left + b[0] * s, b[1] * s); t.stroke(); t.restore(); }, wait);
+  }
+  function at(e) { var r = phone.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; }
+  clear();
+  // A smile to start with
+  var dots = [[[95, 175], [95, 215]], [[175, 175], [175, 215]]], arc = [];
+  for (var i = 0; i <= 30; i++) { var g = Math.PI * (0.9 - 0.8 * i / 30); arc.push([135 + 80 * Math.cos(g), 245 + 80 * Math.sin(g)]); }
+  var still = matchMedia('(prefers-reduced-motion: reduce)').matches, steps = dots.concat(arc.slice(1).map(function (b, i) { return [arc[i], b]; }));
+  if (still) steps.forEach(function (x) { both(x[0], x[1], 0); });
+  else steps.forEach(function (x, i) { setTimeout(function () { if (!touched) both(x[0], x[1], 500); }, 500 + i * 28); });
+  phone.addEventListener('pointerdown', function (e) {
+    if (!touched) { touched = true; p.fillStyle = '#1d222b'; p.fillRect(0, 0, W, H); setTimeout(tvFrame, 490); }
+    phone.setPointerCapture(e.pointerId); last = at(e); both(last, [last[0] + .1, last[1]], 500);
+  });
+  phone.addEventListener('pointermove', function (e) { if (last) { var n = at(e); both(last, n, 500); last = n; } });
+  ['pointerup', 'pointercancel'].forEach(function (k) { phone.addEventListener(k, function () { last = null; }); });
+})();
+</script>
+</body>
+</html>

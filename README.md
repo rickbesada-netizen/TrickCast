@@ -2,6 +2,8 @@
 
 Shows an Android phone or a Windows computer on other screens, and is a remote for TVs.
 
+Download it from **https://trickcast.netlify.app**
+
 | Screen | How | Delay |
 | --- | --- | --- |
 | Chromecast, Google TV, TVs with Chromecast built in | Mirror screen and sound; play videos, photos, songs and direct links | about half a second |
@@ -40,6 +42,7 @@ from **Settings, Check for updates**, then installs the new build itself when to
 - `engine/cmd/trickcast-desktop/`: the Windows app, one .exe whose window is a page it serves to itself. It captures the
   main screen and the computer's sound (`engine/internal/desktop/`). No Miracast there: Windows has its own (Win+K).
 - `ios/`: the iPhone app, built by `tools/build_ios.sh`. `tools/build_mac.sh` makes the Mac app from `trickcast-desktop`.
+- `website/`: the download page at trickcast.netlify.app. Its buttons point at the `latest` release, so new builds need no change there.
 - `engine/`: the Go engine that talks to the TVs, built into `app/libs/engine.aar` by `tools/build_engine.sh`.
   - `trickcast/` is what the app calls.
   - `internal/gcast/` is Google Cast, `internal/browser/` the web page.

@@ -19,3 +19,4 @@ __pycache__/
 shot9
 update-*.json
 newer/
+.netlify
