@@ -1,0 +1,24 @@
+name: Share a test build
+
+# Puts the iPhone app of one tested run at a plain download link, apart from the published release.
+on:
+  push:
+    branches: [iphone-full]
+    paths: ['.github/workflows/share-test.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  share:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh run download 52862674124 -n TrickCast-apple -D apple
+          mv "$(find apple -name 'TrickCast-iPhone.ipa' | head -1)" TrickCast-iPhone-test.ipa
+          gh release create test-iphone TrickCast-iPhone-test.ipa --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "TrickCast test: iPhone with mirroring" --notes "A test build, not the published version. Install it from a computer with Sideloadly, and keep its app extension."
